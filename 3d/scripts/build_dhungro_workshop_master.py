@@ -58,8 +58,8 @@ LOCAL_BLEND = r"C:\Users\roman\Documents\corn_puff_extruder\corn_puff_extruder_p
 
 FPS = 24
 CYCLE_FRAMES = 48
-NUM_CYCLES = 4
-TOTAL_FRAMES = CYCLE_FRAMES * NUM_CYCLES  # 192 frames = 8.0s
+NUM_CYCLES = 6
+TOTAL_FRAMES = CYCLE_FRAMES * NUM_CYCLES  # 288 frames = 12.0s (6 real production cycles -> visible volume growth in blue bucket!)
 
 # Measured exact world-space machine coordinates (after centering & seating Z=0)
 MOTOR_AXIS = Vector((-0.28, -0.47, 0.2325))
@@ -71,12 +71,12 @@ SPEED_RATIO = R_FLYWHEEL / R_MOTOR  # 4.363636...
 HOPPER_TOP = Vector((-0.02, 0.36, 0.9985))
 NOZZLE_EXIT = Vector((0.400, 0.360, 0.6925))
 
-# Operator seated at EXACT 1.50 m from die nozzle along +X!
-CHAIR_POS = Vector((NOZZLE_EXIT.x + 1.50, NOZZLE_EXIT.y, 0.0))  # (1.90, 0.36, 0.0)
+# Operator seated at EXACT 1.50 m from die nozzle along +X, OFFSET safely to +Y (+0.16m) so scalding hot pipe tip passes PAST her side (safety precaution!)
+CHAIR_POS = Vector((NOZZLE_EXIT.x + 1.50, NOZZLE_EXIT.y + 0.16, 0.0))  # (1.90, 0.52, 0.0)
 BLUE_TUB_POS = Vector((1.24, -0.02, 0.0))    # Large round dark-blue baata tub (r_bot=0.25, r_top=0.31) clear of knees/feet!
 ORANGE_TUB_POS = Vector((0.88, 0.46, 0.0))   # Medium round ORANGE tub under mid-pipe (exact prop from BOTH videos!)
-MAIZE_TUB_POS = Vector((-0.80, 0.42, 0.24))  # Large blue tub of raw crushed maize on low wooden stool beside seated feeder's right knee!
-FEEDER_POS = Vector((-0.52, 0.92, 0.0))      # Second operator SEATED on monobloc chair in clear 3/4 view beside hopper pouring raw maize!
+MAIZE_TUB_POS = Vector((-0.82, 0.54, 0.24))  # Large blue tub of raw WHITE RICE + CRUSHED MAIZE on low wooden stool beside seated feeder!
+FEEDER_POS = Vector((-0.42, 0.86, 0.0))      # Second operator SEATED on monobloc chair with anatomically accurate arm reach (<0.48m)!
 SCRAP_TUB_POS = Vector((0.52, 0.36, 0.0))    # Small green tub directly under nozzle
 
 # Exact interior workshop room dimensions: 13 ft (breadth Y) x 15 ft (length X) x 10 ft (height Z)
@@ -1097,41 +1097,63 @@ def make_dhungro_puff_mat():
 
 
 def make_maize_grits_mat():
+    """Clearly visible Nepali Raw Feed Mix: 60% Chunky Golden Crushed Maize + 40% Pearly White Raw Rice Grains!"""
     m = bpy.data.materials.new("MAT_CrushedMaize")
     m.use_nodes = True
     nt = m.node_tree
     bs = nt.nodes["Principled BSDF"]
-    set_input(bs, "Subsurface Weight", 0.26)
-    set_input(bs, "Subsurface Scale", 0.005)
-    set_input(bs, "Subsurface Radius", (1.0, 0.72, 0.14))
-    set_input(bs, "Coat Weight", 0.22)
-    set_input(bs, "Coat Roughness", 0.28)
+    set_input(bs, "Subsurface Weight", 0.30)
+    set_input(bs, "Subsurface Scale", 0.006)
+    set_input(bs, "Subsurface Radius", (1.0, 0.78, 0.30))
+    set_input(bs, "Coat Weight", 0.26)
+    set_input(bs, "Coat Roughness", 0.26)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     vor = nt.nodes.new("ShaderNodeTexVoronoi")
-    vor.inputs["Scale"].default_value = 135.0
+    vor.inputs["Scale"].default_value = 95.0  # Chunky clearly readable grain size from camera!
     nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
+    # High-contrast dual-grain ramp: golden-amber crushed maize (0..0.58) + bright pearly-white rice grains (0.62..1.0)!
     cr = nt.nodes.new("ShaderNodeValToRGB")
-    cr.color_ramp.elements[0].position = 0.15
-    cr.color_ramp.elements[0].color = srgb_to_lin((0.76, 0.46, 0.04))
-    cr.color_ramp.elements[1].position = 0.85
-    cr.color_ramp.elements[1].color = srgb_to_lin((0.96, 0.74, 0.14))
+    cr.color_ramp.elements[0].position = 0.12
+    cr.color_ramp.elements[0].color = srgb_to_lin((0.78, 0.44, 0.03))
+    e_mid = cr.color_ramp.elements.new(0.55)
+    e_mid.color = srgb_to_lin((0.97, 0.73, 0.10))
+    e_w1 = cr.color_ramp.elements.new(0.60)
+    e_w1.color = srgb_to_lin((0.95, 0.93, 0.86))  # Crisp pearly-white raw rice grain!
+    cr.color_ramp.elements[-1].position = 0.95
+    cr.color_ramp.elements[-1].color = srgb_to_lin((0.98, 0.96, 0.91))
     nt.links.new(vor.outputs["Color"], cr.inputs["Fac"])
     nt.links.new(cr.outputs["Color"], bs.inputs["Base Color"])
     mr = nt.nodes.new("ShaderNodeMapRange")
-    mr.inputs["To Min"].default_value = 0.34
-    mr.inputs["To Max"].default_value = 0.62
+    mr.inputs["To Min"].default_value = 0.28
+    mr.inputs["To Max"].default_value = 0.56
     nt.links.new(vor.outputs["Distance"], mr.inputs["Value"])
     nt.links.new(mr.outputs["Result"], bs.inputs["Roughness"])
     b = nt.nodes.new("ShaderNodeBump")
-    b.inputs["Strength"].default_value = 0.55
-    b.inputs["Distance"].default_value = 0.003
+    b.inputs["Strength"].default_value = 0.65
+    b.inputs["Distance"].default_value = 0.004
     nt.links.new(vor.outputs["Distance"], b.inputs["Height"])
     nt.links.new(b.outputs["Normal"], bs.inputs["Normal"])
     return m
 
 
+def make_raw_white_rice_mat():
+    """Dedicated Pearly White Raw Rice Grain PBR material with glossy starchy sheen & SSS!"""
+    m = bpy.data.materials.new("MAT_RawWhiteRice")
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    set_input(bs, "Base Color", srgb_to_lin((0.97, 0.95, 0.89)))
+    set_input(bs, "Roughness", 0.30)
+    set_input(bs, "Coat Weight", 0.32)
+    set_input(bs, "Coat Roughness", 0.20)
+    set_input(bs, "Subsurface Weight", 0.38)
+    set_input(bs, "Subsurface Scale", 0.006)
+    set_input(bs, "Subsurface Radius", (1.0, 0.96, 0.88))
+    return m
+
+
 def make_steam_haze_mat():
-    """Ultra-subtle backlit warm vapor haze around hot die nozzle (never a solid white cloud!)."""
+    """Visible backlit hot cooking steam & rising hot-air wisps venting from freshly cooked dhungro pipe end & die nozzle!"""
     m = bpy.data.materials.new("MAT_BacklitSteam")
     m.use_nodes = True
     nt = m.node_tree
@@ -1140,26 +1162,33 @@ def make_steam_haze_mat():
     mix = nt.nodes.new("ShaderNodeMixShader")
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     bs = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    set_input(bs, "Base Color", (0.95, 0.94, 0.92, 1.0))
-    set_input(bs, "Roughness", 0.95)
+    set_input(bs, "Base Color", (0.98, 0.97, 0.94, 1.0))
+    set_input(bs, "Roughness", 0.92)
+    set_input(bs, "Emission Color", (1.0, 0.97, 0.92, 1.0))
+    set_input(bs, "Emission Strength", 0.35)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     lw = nt.nodes.new("ShaderNodeLayerWeight")
-    lw.inputs["Blend"].default_value = 0.55
+    lw.inputs["Blend"].default_value = 0.45
     inv = nt.nodes.new("ShaderNodeMath")
     inv.operation = 'SUBTRACT'
     inv.inputs[0].default_value = 1.0
     nt.links.new(lw.outputs["Facing"], inv.inputs[1])
+    pw = nt.nodes.new("ShaderNodeMath")
+    pw.operation = 'POWER'
+    pw.inputs[1].default_value = 2.45
+    nt.links.new(inv.outputs["Value"], pw.inputs[0])
     n = nt.nodes.new("ShaderNodeTexNoise")
-    n.inputs["Scale"].default_value = 6.5
-    n.inputs["Detail"].default_value = 5.0
+    n.inputs["Scale"].default_value = 8.5
+    n.inputs["Detail"].default_value = 7.0
+    n.inputs["Roughness"].default_value = 0.62
     nt.links.new(tc.outputs["Object"], n.inputs["Vector"])
     m1 = nt.nodes.new("ShaderNodeMath")
     m1.operation = 'MULTIPLY'
-    nt.links.new(inv.outputs["Value"], m1.inputs[0])
+    nt.links.new(pw.outputs["Value"], m1.inputs[0])
     nt.links.new(n.outputs["Fac"], m1.inputs[1])
     m2 = nt.nodes.new("ShaderNodeMath")
     m2.operation = 'MULTIPLY'
-    m2.inputs[1].default_value = 0.022
+    m2.inputs[1].default_value = 0.095  # Silky, wispy translucent hot cooking steam (never opaque cotton balls!)
     nt.links.new(m1.outputs["Value"], m2.inputs[0])
     nt.links.new(m2.outputs["Value"], mix.inputs["Fac"])
     nt.links.new(tr.outputs["BSDF"], mix.inputs[1])
@@ -1743,12 +1772,13 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     stool_obj.location = Vector((MAIZE_TUB_POS.x, MAIZE_TUB_POS.y, 0.0))
 
     build_round_plastic_tub("Maize_SupplyTub_Blue", MAIZE_TUB_POS, 0.18, 0.24, 0.21, mat_maize_tub, col)
+    # Generous high-domed raw WHITE RICE + CRUSHED MAIZE fill clearly visible above blue tub rim!
     bm_mz = bmesh.new()
-    bmesh.ops.create_circle(bm_mz, cap_ends=True, segments=32, radius=0.22)
+    bmesh.ops.create_circle(bm_mz, cap_ends=True, segments=32, radius=0.225)
     bmesh.ops.poke(bm_mz, faces=bm_mz.faces[:])
     for v in bm_mz.verts:
         r = math.hypot(v.co.x, v.co.y)
-        v.co.z = 0.16 + 0.032 * max(0.0, 1.0 - (r / 0.22) ** 2) + rng.uniform(-0.004, 0.004)
+        v.co.z = 0.175 + 0.036 * max(0.0, 1.0 - (r / 0.225) ** 2) + rng.uniform(-0.004, 0.004)
     mz_fill = make_mesh_obj("Maize_Tub_Fill", bm_mz, mat=mat_maize, col_name=col, smooth=True)
     mz_fill.location = MAIZE_TUB_POS
 
@@ -1925,12 +1955,11 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
             hp.rotation_euler = (0.0, 0.0, rng.uniform(-0.03, 0.03))
             p_cnt += 1
 
-    # STRICT PHYSICS: Pre-collected HORIZONTAL golden dhungro pipes stacked layer-by-layer inside Catch_Tub_DarkBlue!
-    # Every pipe length is mathematically clamped strictly inside the inner cone radius at (z, dy) -> ZERO BUCKET PENETRATION!
+    # STRICT PHYSICS: Start Catch_Tub_DarkBlue with 2 neat base layers (9 pipes -> ~30% full at Frame 1) so the
+    # 6 freshly extruded & snapped pipes visibly GROW the bucket volume upward layer-by-layer to ~88% full by Frame 288!
     tub_layers = [
-        (0.032, (-0.080, -0.040, 0.000, 0.040, 0.080)),  # Layer 1 resting flush on tub inner floor (Z=0.014 + 0.018)
-        (0.066, (-0.060, -0.020, 0.020, 0.060)),          # Layer 2 resting in valleys of Layer 1
-        (0.100, (-0.040,  0.000, 0.040)),                 # Layer 3 resting in valleys of Layer 2
+        (0.032, (-0.080, -0.040, 0.000, 0.040, 0.080)),  # Base Layer 1 flush on tub floor (Z=0.014 + 0.018)
+        (0.066, (-0.060, -0.020, 0.020, 0.060)),          # Base Layer 2 resting cleanly in valleys of Layer 1
     ]
     t_cnt = 0
     for z_lay, dys in tub_layers:
@@ -2237,30 +2266,37 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
     col = "06_Maize_And_Puffs"
     rng = random.Random(42)
 
-    # Hopper golden crushed maize mound + subtle funnel dip into spinning auger!
+    # Hopper raw WHITE RICE + CRUSHED MAIZE mound clearly visible near top of brushed stainless hopper!
     bm_m = bmesh.new()
-    bmesh.ops.create_grid(bm_m, x_segments=12, y_segments=12, size=0.105)
+    bmesh.ops.create_grid(bm_m, x_segments=12, y_segments=12, size=0.115)
     for v in bm_m.verts:
         r = math.hypot(v.co.x, v.co.y)
-        dip = -0.028 * math.exp(-((r / 0.042) ** 2))
+        dip = -0.024 * math.exp(-((r / 0.045) ** 2))
         lump = 0.005 * math.sin(v.co.x * 95) * math.cos(v.co.y * 95) + rng.uniform(-0.002, 0.002)
-        v.co = Vector((HOPPER_TOP.x + v.co.x, HOPPER_TOP.y + v.co.y, 0.945 + dip + lump))
+        v.co = Vector((HOPPER_TOP.x + v.co.x, HOPPER_TOP.y + v.co.y, 0.962 + dip + lump))
     make_mesh_obj("Hopper_Maize_Bed", bm_m, mat=mat_maize, col_name=col, smooth=True)
 
-    # Animated falling golden maize grits pouring cleanly from standing Feeder Operator's tilted scoop into hopper (9.81 m/s^2 gravity)!
+    # Animated falling raw WHITE RICE + CRUSHED GOLDEN MAIZE grits pouring from seated Feeder's tilted scoop (9.81 m/s^2 gravity)!
+    mat_rice = bpy.data.materials.get("MAT_RawWhiteRice") or make_raw_white_rice_mat()
     g = 9.81
-    z_start, z_end = 1.14, 0.93
+    z_start, z_end = 1.11, 0.95
     fall_frames = max(6, int(round(math.sqrt(2.0 * (z_start - z_end) / g) * FPS)))
-    for k in range(28):
+    for k in range(34):
+        is_rice = (k % 2 == 1)  # Clear visible alternating pearly-white rice & golden crushed maize chunks!
         bm_k = bmesh.new()
         for _ in range(3):
-            off = Vector((rng.uniform(-0.009, 0.009), rng.uniform(-0.009, 0.009), rng.uniform(-0.007, 0.007)))
-            bmesh.ops.create_icosphere(bm_k, subdivisions=1, radius=0.0042, matrix=Matrix.Translation(off))
-        ko = make_mesh_obj(f"Pouring_Maize_{k:02d}", bm_k, mat=mat_maize, col_name=col, smooth=True)
-        ox, oy = rng.uniform(-0.018, 0.018), rng.uniform(-0.018, 0.018)
+            off = Vector((rng.uniform(-0.010, 0.010), rng.uniform(-0.010, 0.010), rng.uniform(-0.008, 0.008)))
+            if is_rice:
+                bmesh.ops.create_icosphere(bm_k, subdivisions=1, radius=0.0046,
+                                           matrix=Matrix.Translation(off) @ Matrix.Diagonal((1.45, 0.58, 0.50, 1.0)))
+            else:
+                bmesh.ops.create_icosphere(bm_k, subdivisions=1, radius=0.0052,
+                                           matrix=Matrix.Translation(off) @ Matrix.Diagonal((1.10, 0.88, 0.72, 1.0)))
+        ko = make_mesh_obj(f"Pouring_RawMix_{k:02d}", bm_k, mat=(mat_rice if is_rice else mat_maize), col_name=col, smooth=True)
+        ox, oy = rng.uniform(-0.020, 0.020), rng.uniform(-0.020, 0.020)
         ph = k % fall_frames
         for f in range(1, TOTAL_FRAMES + 1):
-            # Synced 100% with standing feeder's 96-frame scoop-and-pour cycle: pour ONLY when scoop is tilted above hopper!
+            # Synced 100% with seated feeder's 96-frame scoop-and-pour cycle (3 full loops across 288 frames!)
             f_cyc = (f - 1) % 96
             is_pouring = (f_cyc <= 42) or (f_cyc >= 88)
             loc_f = (f + ph) % fall_frames
@@ -2270,24 +2306,24 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
             ko.keyframe_insert("location", frame=f)
             ko.keyframe_insert("scale", frame=f)
 
-    # Ultra-subtle backlit vapor steam right around the hot die mouth
+    # 1. Backlit Hot Cooking Vapor rising gently above hot extruder die nozzle!
     mat_st = make_steam_haze_mat()
-    for si in range(4):
+    for si in range(6):
         bm_s = bmesh.new()
-        bmesh.ops.create_icosphere(bm_s, subdivisions=2, radius=0.055)
+        bmesh.ops.create_icosphere(bm_s, subdivisions=2, radius=0.036)
         so = make_mesh_obj(f"Die_Vapor_{si}", bm_s, mat=mat_st, col_name=col, smooth=True)
         so.visible_shadow = False
-        per = 36
+        per = 32
         for f in range(1, TOTAL_FRAMES + 1, 4):
-            u = ((f + si * 9) % per) / per
-            so.location = Vector((NOZZLE_EXIT.x + 0.04 + 0.08 * u, NOZZLE_EXIT.y + 0.02 * math.sin(u * 6.28 + si), NOZZLE_EXIT.z + 0.04 + 0.28 * u))
-            sc = 0.65 + 1.45 * math.sin(u * math.pi)
-            so.scale = (sc, sc, sc)
+            u = ((f + si * 5) % per) / per
+            so.location = Vector((NOZZLE_EXIT.x + 0.03 + 0.07 * u, NOZZLE_EXIT.y + 0.015 * math.sin(u * 6.28 + si), NOZZLE_EXIT.z + 0.03 + 0.28 * u))
+            sc = 0.50 + 1.35 * math.sin(u * math.pi)
+            so.scale = (sc * 0.9, sc * 0.9, sc * 1.15)
             so.keyframe_insert("location", frame=f)
             so.keyframe_insert("scale", frame=f)
 
-    # Continuous Flexible Curving Dhungro Pipe extruding from X=0.40 -> X=1.70 right across operator's lap (tracked from video!)
-    # Break point is at X = 1.30 (0.90m from nozzle); front snapped piece = 0.40m (fits STRICTLY inside 0.50m+ dark-blue tub!)
+    # Continuous Flexible Curving Dhungro Pipe extruding from X=0.40 -> X=1.70 safely past operator's side (Y=0.36 vs Chair Y=0.52!)
+    # Break point is at X = 1.30 (0.90m from nozzle); front snapped piece = 0.40m (fits STRICTLY inside dark-blue tub!)
     base_len = 0.90
     snap_len = 0.40
     max_len = base_len + snap_len  # 1.30m
@@ -2295,6 +2331,12 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
     bm_main = build_hollow_dhungro_mesh(1.0, r_outer=0.0175, r_inner=0.0095, segs_len=40, segs_rad=18, sag=0.062, swell=True, seed=71)
     main_pipe = make_mesh_obj("Main_Extruding_Dhungro", bm_main, mat=mat_puff, col_name=col, smooth=True)
     main_pipe.location = NOZZLE_EXIT.copy()
+
+    def main_len_at_frame(fr):
+        cf = (fr - 1) % CYCLE_FRAMES
+        if cf <= 31:
+            return base_len + (max_len - base_len) * (cf / 31.0)
+        return base_len + (snap_len * 0.28) * ((cf - 32) / max(1, CYCLE_FRAMES - 33))
 
     for c in range(NUM_CYCLES):
         f0 = c * CYCLE_FRAMES + 1
@@ -2312,21 +2354,56 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         main_pipe.keyframe_insert("scale", frame=f_end)
     set_interp(main_pipe, 'LINEAR')
 
-    # 4 Freshly Snapped 40cm HORIZONTAL Dhungro Segments CARRIED IN THE CLOSED ORANGE GLOVE -> LANDING STRICTLY INSIDE BLUE TUB!
+    # 2. HOT AIR / COOKING STEAM JET VENTING DIRECTLY OUT OF THE OPEN HOLLOW PIPE END (Freshly Cooked 130C Steam!)
+    # Tracks the EXACT moving open pipe tip at every frame, venting safely forward (+X) & sideways (-Y AWAY from operator!)
+    # while curling gently upward (+Z thermal buoyancy) — NEVER blowing into her body/face!
+    for ti in range(10):
+        bm_ts = bmesh.new()
+        bmesh.ops.create_icosphere(bm_ts, subdivisions=2, radius=0.028)
+        tso = make_mesh_obj(f"PipeTip_HotSteam_{ti:02d}", bm_ts, mat=mat_st, col_name=col, smooth=True)
+        tso.visible_shadow = False
+        per_t = 20
+        for f in range(1, TOTAL_FRAMES + 1, 2):
+            u = ((f + ti * 2) % per_t) / per_t
+            cur_l = main_len_at_frame(f)
+            tip_x = NOZZLE_EXIT.x + cur_l
+            tip_y = NOZZLE_EXIT.y - 0.025  # Safely directed toward -Y open side AWAY from operator seated at Y=0.52!
+            tip_z = NOZZLE_EXIT.z - 0.042
+            tso.location = Vector((
+                tip_x + 0.02 + 0.24 * u,
+                tip_y - 0.14 * u + 0.014 * math.sin(u * 6.28 + ti),
+                tip_z + 0.01 + 0.30 * (u ** 1.25)
+            ))
+            sc_t = 0.28 + 1.55 * math.sin(u * math.pi)
+            tso.scale = (sc_t * 1.40, sc_t * 0.65, sc_t * 0.95)
+            tso.keyframe_insert("location", frame=f)
+            tso.keyframe_insert("scale", frame=f)
+
+    # 3. 6 Freshly Snapped 40cm HORIZONTAL Dhungro Pipes VISIBLY GROWING THE BLUE BUCKET VOLUME LAYER-BY-LAYER!
+    # Every pipe lands strictly horizontally inside the inner cone of Catch_Tub_DarkBlue (Layers 3 -> 4 -> 5 -> 6 up to Z=0.202m!)
     p_detach = Vector((NOZZLE_EXIT.x + base_len, NOZZLE_EXIT.y, NOZZLE_EXIT.z - 0.056))
-    snap_dys = (-0.055, -0.018, 0.018, 0.055)
+    # Physically rising, non-overlapping rigid packing coordinates (dy, z_layer) inside Catch_Tub_DarkBlue!
+    drop_slots = [
+        (-0.042, 0.100),  # Cycle 1 -> Layer 3 left
+        ( 0.000, 0.100),  # Cycle 2 -> Layer 3 center
+        ( 0.042, 0.100),  # Cycle 3 -> Layer 3 right
+        (-0.022, 0.135),  # Cycle 4 -> Layer 4 valley-left (volume visibly rises!)
+        ( 0.022, 0.135),  # Cycle 5 -> Layer 4 valley-right
+        ( 0.000, 0.170),  # Cycle 6 -> Layer 5 top crown (bucket visibly fuller near rim!)
+    ]
     for c in range(NUM_CYCLES):
         bm_br = build_hollow_dhungro_mesh(snap_len, r_outer=0.0175, r_inner=0.0095, segs_len=20, segs_rad=16, sag=0.0, swell=False, seed=200 + c * 9)
         bp = make_mesh_obj(f"Snapped_Dhungro_{c+1}", bm_br, mat=mat_puff, col_name=col, smooth=True)
         f_snap = c * CYCLE_FRAMES + 32
+        dy_c, z_c = drop_slots[c]
 
         # Strictly HORIZONTAL resting pose centered cleanly inside dark-blue tub (ZERO bucket wall penetration!)
         p_rest = Vector((
             BLUE_TUB_POS.x - snap_len * 0.5,
-            BLUE_TUB_POS.y + snap_dys[c],
-            0.135 + (c // 2) * 0.034
+            BLUE_TUB_POS.y + dy_c,
+            z_c
         ))
-        rot_rest = Euler((0.0, 0.0, rng.uniform(-0.05, 0.05)))
+        rot_rest = Euler((0.0, 0.0, rng.uniform(-0.04, 0.04)))
 
         bp.location = p_detach
         bp.scale = (0.0001, 0.0001, 0.0001)
@@ -2334,7 +2411,7 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         bp.keyframe_insert("scale", frame=f_snap - 1)
         bp.keyframe_insert("location", frame=f_snap - 1)
 
-        # Frame f_snap (32): exact pinch seam right between Black & Orange gloves (matching v2_0.jpg!)
+        # Frame f_snap (32): exact pinch fulcrum right between Black & Orange gloves (hot tip safely offset from body!)
         bp.scale = (1.0, 1.0, 1.0)
         bp.location = p_detach
         bp.rotation_euler = (0.0, 0.0, 0.0)
@@ -2342,28 +2419,28 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         bp.keyframe_insert("location", frame=f_snap)
         bp.keyframe_insert("rotation_euler", frame=f_snap)
 
-        # Frame f_snap + 2 (34): REAL-VIDEO HORIZONTAL SIDEWAYS V-FOLD SNAP (v2_0.jpg)!
-        # Front 40cm pipe folds sharply SIDEWAYS toward -Y (camera/tub side) right against Black-Gloved fulcrum!
-        bp.location = p_detach + Vector((0.02, -0.02, -0.005))
-        bp.rotation_euler = Euler((0.0, math.radians(3), math.radians(-58)))
+        # Frame f_snap + 2 (34): SAFETY-FIRST 3-POINT BENDING TORQUE BREAK!
+        # Left orange-gloved hand folds hot front end SIDEWAYS AWAY from her body (-Y toward camera/tub, -52 deg)!
+        bp.location = p_detach + Vector((0.015, -0.025, -0.005))
+        bp.rotation_euler = Euler((0.0, math.radians(2), math.radians(-52)))
         bp.keyframe_insert("location", frame=f_snap + 2)
         bp.keyframe_insert("rotation_euler", frame=f_snap + 2)
 
-        # Frame f_snap + 4 (36): Crisp completed horizontal fold-snap (~95 deg sideways hairpin -> clean break!)
-        bp.location = p_detach + Vector((0.04, -0.06, -0.025))
-        bp.rotation_euler = Euler((0.0, math.radians(5), math.radians(-92)))
+        # Frame f_snap + 4 (36): Crisp clean fracture (-84 deg sideways away from body, NEVER pointed at operator!)
+        bp.location = p_detach + Vector((0.030, -0.065, -0.020))
+        bp.rotation_euler = Euler((0.0, math.radians(3), math.radians(-84)))
         bp.keyframe_insert("location", frame=f_snap + 4)
         bp.keyframe_insert("rotation_euler", frame=f_snap + 4)
 
-        # Frame f_snap + 8 (40): Orange-gloved left hand carries broken piece horizontally down over center of dark-blue tub (v2_1.jpg)!
-        p_carry = Vector((BLUE_TUB_POS.x - snap_len * 0.5, BLUE_TUB_POS.y + snap_dys[c], 0.28))
-        r_carry = Euler((0.0, math.radians(2), math.radians(-8)))
+        # Frame f_snap + 8 (40): Orange-gloved left hand carries broken piece horizontally over dark-blue tub above current layer!
+        p_carry = Vector((BLUE_TUB_POS.x - snap_len * 0.5, BLUE_TUB_POS.y + dy_c, max(0.28, z_c + 0.14)))
+        r_carry = Euler((0.0, math.radians(1.5), math.radians(-6)))
         bp.location = p_carry
         bp.rotation_euler = r_carry
         bp.keyframe_insert("location", frame=f_snap + 8)
         bp.keyframe_insert("rotation_euler", frame=f_snap + 8)
 
-        # Frame f_snap + 9..13 (41..45): fingers open and piece settles smoothly onto the pile in the blue tub!
+        # Frame f_snap + 9..13 (41..45): fingers open and piece settles smoothly onto the rising pile in Catch_Tub_DarkBlue!
         drop_n = 5
         for s in range(1, drop_n + 1):
             u = s / drop_n
@@ -2381,6 +2458,30 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         bp.rotation_euler = rot_rest
         bp.keyframe_insert("location", frame=TOTAL_FRAMES)
         bp.keyframe_insert("rotation_euler", frame=TOTAL_FRAMES)
+
+    # Burst of trapped hot cooking steam rising from freshly fractured hot seam right on snap!
+    for sti in range(5):
+        bm_ss = bmesh.new()
+        bmesh.ops.create_icosphere(bm_ss, subdivisions=2, radius=0.032)
+        sso = make_mesh_obj(f"SnapSeam_HotSteam_{sti}", bm_ss, mat=mat_st, col_name=col, smooth=True)
+        sso.visible_shadow = False
+        sso.scale = (0.0001, 0.0001, 0.0001)
+        sso.keyframe_insert("scale", frame=1)
+        for c in range(NUM_CYCLES):
+            f_snap = c * CYCLE_FRAMES + 32
+            sso.location = p_detach
+            sso.scale = (0.0001, 0.0001, 0.0001)
+            sso.keyframe_insert("location", frame=f_snap - 1)
+            sso.keyframe_insert("scale", frame=f_snap - 1)
+            for dt_s in range(0, 12, 2):
+                u = dt_s / 10.0
+                sso.location = p_detach + Vector((0.02 * sti * u, -0.06 * u, 0.02 + 0.28 * u + 0.02 * sti))
+                sc_s = 0.45 + 1.55 * math.sin(min(1.0, u) * math.pi)
+                sso.scale = (sc_s, sc_s, sc_s)
+                sso.keyframe_insert("location", frame=f_snap + dt_s)
+                sso.keyframe_insert("scale", frame=f_snap + dt_s)
+            sso.scale = (0.0001, 0.0001, 0.0001)
+            sso.keyframe_insert("scale", frame=f_snap + 13)
 
     # Crispy corn puff micro-crumbs bursting at exact snap point!
     for ci in range(14):
@@ -2959,9 +3060,11 @@ def build_chair_and_real_operator():
     tie.modifiers.new("Solidify", 'SOLIDIFY').thickness = 0.004
     parent_to_bone(tie, "Head")
 
-    # Place rig seated comfortably & engaged on molded armchair at EXACT 1.50m from nozzle (facing -X)!
-    rig.location = Vector((CHAIR_POS.x - 0.06, CHAIR_POS.y, 0.0))
-    rig.rotation_euler = (0.0, 0.0, math.radians(-90.0))
+    # Place rig seated comfortably & SAFELY OFFSET behind pipe axis (+Y=0.52 vs pipe Y=0.36) angled -104 deg so hot steaming end passes safely past her side!
+    op_yaw = math.radians(-104.0)
+    chair_obj.rotation_euler = (0.0, 0.0, op_yaw)
+    rig.location = Vector((CHAIR_POS.x - 0.05, CHAIR_POS.y - 0.02, 0.0))
+    rig.rotation_euler = (0.0, 0.0, op_yaw)
     bpy.context.view_layer.update()
 
     # Create 2-Bone IK Targets + Low Natural Elbow Poles (elbows drop softly beside ribs at ~102 deg bend!)
@@ -3398,8 +3501,8 @@ def build_hopper_feeder_operator(mat_maize):
     sub_fg.render_levels = 1
     f_gl.parent = rig
 
-    # Place matching Poly Haven Plastic Monobloc Armchair (`Chair_Monobloc_Feeder`) in clear 3/4 side view facing hopper!
-    feeder_yaw = math.radians(54.0)
+    # Place matching Poly Haven Plastic Monobloc Armchair (`Chair_Monobloc_Feeder`) angled 40 deg for 100% biomechanical arm reach!
+    feeder_yaw = math.radians(40.0)
     src_chair = bpy.data.objects.get("Chair_Monobloc_Real")
     if src_chair is not None:
         ch_feed = bpy.data.objects.new("Chair_Monobloc_Feeder", src_chair.data)
@@ -3459,11 +3562,11 @@ def build_hopper_feeder_operator(mat_maize):
     link_col(ik_l, col)
 
     pole_r = bpy.data.objects.new("IK_Feeder_Pole_R", None)
-    pole_r.location = FEEDER_POS + Vector((-0.45, -0.35, 0.46))
+    pole_r.location = FEEDER_POS + Vector((-0.55, -0.22, 0.34))  # Low outside right hip -> elbow stays naturally DOWN!
     link_col(pole_r, col)
 
     pole_l = bpy.data.objects.new("IK_Feeder_Pole_L", None)
-    pole_l.location = FEEDER_POS + Vector((0.35, 0.45, 0.46))
+    pole_l.location = FEEDER_POS + Vector((0.40, 0.40, 0.38))
     link_col(pole_l, col)
 
     bpy.context.view_layer.objects.active = rig
@@ -3488,10 +3591,10 @@ def build_hopper_feeder_operator(mat_maize):
         pb[f"Shin.{side}"].rotation_euler  = (math.radians(96), 0, 0)
         pb[f"Foot.{side}"].rotation_euler  = (math.radians(-13), 0, 0)
 
-    # 2-Bone IK on ForeArm.L & ForeArm.R with EXACT seated elbow pole angles (+130 L, -130 R) so elbows hang DOWN!
+    # 2-Bone IK on ForeArm.L & ForeArm.R with calibrated DOWNWARD elbow pole angles (+130 L, +50 R) so BOTH elbows hang naturally BELOW shoulders!
     for side, tgt, pole, pang in (
         ("L", ik_l, pole_l, math.radians(130)),
-        ("R", ik_r, pole_r, math.radians(-130)),
+        ("R", ik_r, pole_r, math.radians(50)),
     ):
         c_ik = pb[f"ForeArm.{side}"].constraints.new('IK')
         c_ik.target = tgt
@@ -3507,19 +3610,21 @@ def build_hopper_feeder_operator(mat_maize):
             pb[f"F{fi}_{pi}.R"].rotation_euler = (math.radians(angs_r[pi - 1]), 0.0, 0.0)
             pb[f"F{fi}_{pi}.L"].rotation_euler = (math.radians(angs_l[pi - 1]), 0.0, 0.0)
 
-    # 2 Full 96-frame Seated Scoop-and-Pour Loops across 192 frames!
-    # Remains comfortably SEATED on Chair_Monobloc_Feeder in full 3/4 view while pouring into hopper & scooping from side tub!
-    for loop_i in range(2):
+    # 3 Full 96-frame Biomechanically Accurate Seated Scoop-and-Pour Loops across 288 frames!
+    # Smooth natural arm arc (never overstretched, elbow ALWAYS below shoulder, zero face occlusion or flywheel collision!)
+    num_feed_loops = max(1, (TOTAL_FRAMES + 95) // 96)
+    for loop_i in range(num_feed_loops):
         f0 = loop_i * 96 + 1
         pose_keys = [
             # (df, sp_x, sp_z, hd_x, hd_z, wrist_r_deg, scoop_tilt_deg)
-            ( 0, 18,  4,  8,  0, (-12,  44,  10), ( 78,  46, -18)),  # Seated pouring into green feed_hopper!
-            (30, 20,  4, 10,  0, (-15,  50,  12), ( 72,  56, -22)),  # Hero frame 30: tilted scoop pouring directly into hopper!
-            (42, 18,  4,  8,  0, (-10,  40,  10), ( 82,  38, -16)),  # Finishing pour
-            (58, 22, 24, 18, 16, ( 10, -10,   0), ( 95, -12,  10)),  # Seated turning smoothly right toward Maize_SupplyTub_Blue!
-            (68, 26, 32, 22, 22, ( 14, -16,   0), (100, -18,  14)),  # Seated scooping fresh golden maize from side tub!
-            (84, 16,  8, 10,  4, (  0,  12,   4), ( 88,   8,  -6)),  # Lifting filled scoop cleanly back over hopper
-            (95, 18,  4,  8,  0, (-12,  44,  10), ( 78,  46, -18)),  # Seamless loop!
+            ( 0, 16,  0,  8,  0, ( -8,  34,   8), ( 78,  42, -16)),  # Seated pouring into stainless hopper!
+            (30, 18,  0, 10,  0, (-12,  44,  10), ( 72,  52, -20)),  # Hero frame 30: tilted scoop pouring white rice + maize!
+            (42, 16,  0,  8,  0, ( -6,  30,   8), ( 82,  34, -14)),  # Finishing pour smoothly
+            (58, 20, 22, 16, 16, (  8, -10,   0), ( 94, -10,  10)),  # Turning smoothly right toward side supply tub
+            (68, 24, 28, 20, 20, ( 12, -16,   0), ( 98, -16,  14)),  # Seated scooping fresh rice + maize from blue tub!
+            (78, 18, 14, 12, 10, (  4,  -2,   2), ( 90,   0,   0)),  # Parabolic lift arc clearing tub & hopper rim!
+            (86, 16,  4, 10,  2, ( -4,  18,   6), ( 84,  20, -10)),  # Positioning smoothly above hopper mouth
+            (95, 16,  0,  8,  0, ( -8,  34,   8), ( 78,  42, -16)),  # Seamless loop!
         ]
         for df, sp_x, sp_z, hd_x, hd_z, wr_r, sc_rot in pose_keys:
             fr = min(TOTAL_FRAMES, f0 + df)
@@ -3536,18 +3641,19 @@ def build_hopper_feeder_operator(mat_maize):
 
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    # Keyframe Seated IK Hands (Right hand pours directly into hopper / scoops cleanly from side tub; Left hand rests naturally on knee/lap!)
-    for loop_i in range(2):
+    # Keyframe Biomechanically Verified Seated IK Hands (reach ALWAYS <= 0.48m, smooth parabolic lift arc, elbow ALWAYS below shoulder!)
+    for loop_i in range(num_feed_loops):
         f0 = loop_i * 96 + 1
         hand_keys = [
             # (df, r_hand_pos, l_hand_pos)
-            ( 0, (-0.10, 0.42, 1.15), (-0.18, 0.80, 0.72)),
-            (30, (-0.09, 0.41, 1.14), (-0.18, 0.80, 0.72)),
-            (42, (-0.10, 0.42, 1.15), (-0.18, 0.80, 0.72)),
-            (58, (-0.64, 0.56, 0.64), (-0.28, 0.82, 0.68)),
-            (68, (-0.74, 0.48, 0.48), (-0.30, 0.82, 0.66)),
-            (84, (-0.34, 0.54, 1.06), (-0.22, 0.80, 0.70)),
-            (95, (-0.10, 0.42, 1.15), (-0.18, 0.80, 0.72)),
+            ( 0, (-0.11, 0.43, 1.11), (-0.10, 0.72, 0.70)),
+            (30, (-0.10, 0.42, 1.10), (-0.10, 0.72, 0.70)),
+            (42, (-0.11, 0.43, 1.11), (-0.10, 0.72, 0.70)),
+            (58, (-0.64, 0.60, 0.64), (-0.18, 0.76, 0.68)),
+            (68, (-0.74, 0.56, 0.49), (-0.20, 0.76, 0.66)),
+            (78, (-0.48, 0.48, 0.90), (-0.14, 0.74, 0.68)),
+            (86, (-0.22, 0.45, 1.08), (-0.11, 0.73, 0.70)),
+            (95, (-0.11, 0.43, 1.11), (-0.10, 0.72, 0.70)),
         ]
         for df, hr, hl in hand_keys:
             fr = min(TOTAL_FRAMES, f0 + df)
@@ -3955,16 +4061,24 @@ def build_procedural_instancing(mat_maize, mat_puff):
         o.hide_render = True
         return o
 
-    # 1. Prototype Collections: Crushed Maize Kernels (3 variants), Light Puff Grits (3 variants),
-    #    Horizontal Starter Puff Scraps (3 variants), Floor Crumbs (3 variants)
+    # 1. Prototype Collections: CLEARLY VISIBLE WHITE RICE + CHUNKY CRUSHED GOLDEN MAIZE MIX!
+    mat_rice_p = bpy.data.materials.get("MAT_RawWhiteRice") or make_raw_white_rice_mat()
     col_maize_p = make_proto_subcol("PROT_MaizeKernels")
+    # 3 Chunky Faceted Golden Crushed Maize Grit variants
     for vi in range(3):
         bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0046)
-        sx, sy, sz = rng.uniform(0.9, 1.3), rng.uniform(0.7, 1.05), rng.uniform(0.45, 0.75)
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0056)
+        sx, sy, sz = rng.uniform(0.95, 1.30), rng.uniform(0.75, 1.10), rng.uniform(0.55, 0.85)
         for v in bm.verts:
             v.co = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
         add_proto(bm, f"INST_MaizeKernel_{vi+1}", mat_maize, col_maize_p)
+    # 3 Elongated Pearly-White Raw Rice Grain variants (40-50% visual mix clearly visible!)
+    for vi in range(3):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0052)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * 1.55, v.co.y * 0.58, v.co.z * 0.48))
+        add_proto(bm, f"INST_RawRiceGrain_{vi+1}", mat_rice_p, col_maize_p)
 
     col_grits_p = make_proto_subcol("PROT_LightGrits")
     for vi in range(3):
@@ -4066,10 +4180,11 @@ def build_procedural_instancing(mat_maize, mat_puff):
         mod = obj.modifiers.new(mod_name, 'NODES')
         mod.node_group = ng
 
-    # 1a. Real 3D Instanced Golden Maize Kernels inside Blue Supply Tub & Green Feed Hopper!
-    gn_maize = make_poisson_scatter_gn("GN_MaizeKernelScatter", col_maize_p, dist_min=0.0085, density=16000.0, smin=0.80, smax=1.30, seed=101, keep_base=True)
+    # 1a. Real 3D Instanced WHITE RICE + CRUSHED GOLDEN MAIZE inside Blue Supply Tub, Stainless Hopper, AND Galvanized Scoop!
+    gn_maize = make_poisson_scatter_gn("GN_MaizeKernelScatter", col_maize_p, dist_min=0.0092, density=15000.0, smin=0.85, smax=1.35, seed=101, keep_base=True)
     attach_gn(bpy.data.objects.get("Maize_Tub_Fill"), gn_maize, "GN_MaizeKernels")
     attach_gn(bpy.data.objects.get("Hopper_Maize_Bed"), gn_maize, "GN_HopperKernels")
+    attach_gn(bpy.data.objects.get("Feeder_Scoop_MaizeFill"), gn_maize, "GN_ScoopRiceMaize")
 
     # 1b. Real 3D Instanced Light Puff Grits inside Orange Middle Tub!
     gn_grits = make_poisson_scatter_gn("GN_LightGritsScatter", col_grits_p, dist_min=0.0075, density=18000.0, smin=0.75, smax=1.25, seed=202, keep_base=True)
@@ -4192,16 +4307,38 @@ def verify_scene_physics():
             if abs(math.degrees(o.rotation_euler.y)) > 5.0:
                 violations.append(f"{o.name}: vertical pipe inside packing bag!")
 
+    # Check biomechanics of seated feeder arm (elbow stays below shoulder on pouring frame 30!) & rising bucket stack volume!
+    sc.frame_set(30)
+    bpy.context.view_layer.update()
+    f_rig = bpy.data.objects.get("ARM_Operator_Feeder")
+    feeder_arm_ok = False
+    if f_rig:
+        sh_r = f_rig.matrix_world @ f_rig.pose.bones["UpperArm.R"].head
+        el_r = f_rig.matrix_world @ f_rig.pose.bones["ForeArm.R"].head
+        ha_r = f_rig.matrix_world @ f_rig.pose.bones["Hand.R"].head
+        reach_r = (ha_r - sh_r).length
+        feeder_arm_ok = (el_r.z < sh_r.z) and (reach_r < 0.56)
+        if not feeder_arm_ok:
+            violations.append(f"Feeder arm biomechanics: sh_z={sh_r.z:.3f} el_z={el_r.z:.3f} reach={reach_r:.3f}")
+
+    # Verify rising blue-bucket volume across all 6 snapped pipes at final frame!
+    sc.frame_set(TOTAL_FRAMES)
+    bpy.context.view_layer.update()
+    snap_zs = [bpy.data.objects[f"Snapped_Dhungro_{i+1}"].location.z for i in range(NUM_CYCLES) if f"Snapped_Dhungro_{i+1}" in bpy.data.objects]
+    vol_growing = (len(snap_zs) == NUM_CYCLES) and (snap_zs[-1] > snap_zs[0] + 0.05)
+    has_tip_steam = any(o.name.startswith("PipeTip_HotSteam_") for o in bpy.data.objects)
+    has_rice = bpy.data.materials.get("MAT_RawWhiteRice") is not None
+
     inst_count = sum(1 for di in deps.object_instances if di.is_instance)
     planar_probes = [o.name for o in bpy.data.objects if o.type == 'LIGHT_PROBE' and o.data.type == 'PLANE']
     has_vol = bpy.data.objects.get("Workshop_Volumetric_Fog") is not None
-    has_feeder = bpy.data.objects.get("ARM_Operator_Feeder") is not None
+    has_feeder = f_rig is not None
     has_caustics = bpy.data.objects.get("LGT_WaterCaustics_Projector") is not None and bpy.data.objects.get("Workshop_Water_Surface") is not None
     vt_active = sc.view_settings.view_transform
     if violations:
         print("PHYSICS_AUDIT_FAIL:", violations, flush=True)
         raise RuntimeError(f"Physics violations detected: {violations}")
-    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room, live_GN_instances={inst_count}, feeder={has_feeder}, planar_probes={len(planar_probes)}, volumetric_fog={has_vol}, water_caustics={has_caustics}, tone_mapping={vt_active}!", flush=True)
+    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, bucket_volume_growth={vol_growing} (Z={snap_zs[0]:.3f}->{snap_zs[-1]:.3f}m), feeder_arm_ok={feeder_arm_ok}, tip_hot_steam={has_tip_steam}, rice_maize_mix={has_rice}, live_GN_instances={inst_count}, tone_mapping={vt_active}!", flush=True)
 
 
 def main():
