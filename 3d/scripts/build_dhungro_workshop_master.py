@@ -1216,7 +1216,7 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         if "tree_small_02" in img.name and img.users == 0:
             bpy.data.images.remove(img)
 
-    # Apply gentle Decimate (0.24 -> ~90k faces, crisp photogrammetry canopy & keeps .blend ~25MB for GitHub!)
+    # Apply gentle Decimate (0.24 -> ~90k faces, crisp photogrammetry canopy & keeps .blend compact for GitHub!)
     bpy.ops.object.select_all(action='DESELECT')
     tree_base.select_set(True)
     bpy.context.view_layer.objects.active = tree_base
@@ -1224,22 +1224,14 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     dec.ratio = 0.24
     bpy.ops.object.modifier_apply(modifier="OptDecimate")
 
-    # Place 3 instanced real `tree_small_02` trees naturally outside the sunlit window!
-    tree_placements = [
-        (( 0.25, 4.3, -0.35), (0, 0,  25), 0.92, False),
-        (( 2.25, 5.1, -0.35), (0, 0, 145), 1.05, True),
-        ((-1.25, 5.8, -0.35), (0, 0, -60), 1.12, True),
-    ]
-    for ti, (loc, rot, sc, cast_sh) in enumerate(tree_placements):
-        if ti == 0:
-            to = tree_base
-        else:
-            to = bpy.data.objects.new(f"Outdoor_Tree_Real_{ti+1}", tree_base.data)
-            link_col(to, col_out)
-        to.location = Vector(loc)
-        to.rotation_euler = tuple(math.radians(a) for a in rot)
-        to.scale = (sc, sc, sc)
-        to.visible_shadow = cast_sh
+    # Store tree_base as a clean prototype in 99_GN_Instance_Prototypes for Geometry Nodes procedural instancing!
+    tree_base.name = "INST_Outdoor_Tree_Real"
+    tree_base.location = Vector((0.0, 0.0, 0.0))
+    tree_base.rotation_euler = (0.0, 0.0, 0.0)
+    tree_base.scale = (1.0, 1.0, 1.0)
+    link_col(tree_base, "99_GN_Instance_Prototypes")
+    tree_base.hide_viewport = True
+    tree_base.hide_render = True
 
     # CORRECTED POWER SOCKETS & ORDERED MOTOR CABLE:
     # 1. Main Nepali White Wall Switchboard on the RIGHT side of Back Wall behind seated operator (exact match to 11.32.50 AM 0:00!)
@@ -2680,8 +2672,241 @@ def setup_blender_guru_lighting_and_camera():
         tree.links.new(ld.outputs["Image"], out_n.inputs[0])
 
 
+def build_procedural_instancing(mat_maize, mat_puff):
+    """
+    Blender 5.3 Geometry Nodes Procedural Instancing Suite:
+      1. GN_GrainScatter     — Poisson-disk GPU instancing of real 3D maize kernels & toasted grits
+                               on Maize_Tub_Fill, Hopper_Maize_Bed, and Orange_Tub_GritsFill
+      2. GN_ScrapTubBits     — Strictly horizontal starter puff bits instanced inside Nozzle_ScrapTub_Green
+      3. GN_FloorCrumbScatter— Subtle stray maize kernels & puff crumbs flush on the worn wood floor
+      4. GN_OutdoorTreeScatter— Procedural GPU instancing of real photogrammetry `tree_small_02` courtyard grove
+    All instances stay TRUE GPU INSTANCES (zero mesh duplication) with editable modifier inputs!
+    """
+    rng = random.Random(505)
+    proto_col = get_col("99_GN_Instance_Prototypes")
+    mat_grits = bpy.data.materials.get("MAT_CrushedPuffGrits") or mat_maize
+
+    # Helper: create a hidden prototype collection populated with organic mesh variants
+    def make_proto_subcol(cname):
+        c = bpy.data.collections.get(cname)
+        if c is None:
+            c = bpy.data.collections.new(cname)
+            proto_col.children.link(c)
+        return c
+
+    def add_proto(bm, name, mat, subcol):
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new(name, me)
+        o.data.materials.append(mat)
+        subcol.objects.link(o)
+        shade_smooth(o)
+        o.hide_viewport = True
+        o.hide_render = True
+        return o
+
+    # 1. Prototype Collections: Crushed Maize Kernels (3 variants), Light Puff Grits (3 variants),
+    #    Horizontal Starter Puff Scraps (3 variants), Floor Crumbs (3 variants)
+    col_maize_p = make_proto_subcol("PROT_MaizeKernels")
+    for vi in range(3):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0046)
+        sx, sy, sz = rng.uniform(0.9, 1.3), rng.uniform(0.7, 1.05), rng.uniform(0.45, 0.75)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
+        add_proto(bm, f"INST_MaizeKernel_{vi+1}", mat_maize, col_maize_p)
+
+    col_grits_p = make_proto_subcol("PROT_LightGrits")
+    for vi in range(3):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0038)
+        sx, sy, sz = rng.uniform(0.85, 1.25), rng.uniform(0.75, 1.15), rng.uniform(0.5, 0.85)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
+        add_proto(bm, f"INST_LightGrit_{vi+1}", mat_grits, col_grits_p)
+
+    col_scrap_p = make_proto_subcol("PROT_ScrapPuffs")
+    for vi, slen in enumerate((0.045, 0.058, 0.068)):
+        # Strictly HORIZONTAL centered starter puff bits (zero vertical sticks!)
+        bm = build_hollow_dhungro_mesh(slen, r_outer=0.014, r_inner=0.007, segs_len=8, segs_rad=10, sag=0.0, swell=False, seed=810 + vi)
+        for v in bm.verts:
+            v.co.x -= slen * 0.5  # Center origin so radial tub clearance is symmetric!
+        add_proto(bm, f"INST_ScrapPuff_{vi+1}", mat_puff, col_scrap_p)
+
+    col_crumb_p = make_proto_subcol("PROT_FloorCrumbs")
+    for vi, cmat in enumerate((mat_puff, mat_maize, mat_puff)):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rng.uniform(0.0035, 0.0065))
+        for v in bm.verts:
+            v.co = Vector((v.co.x * rng.uniform(0.8, 1.3), v.co.y * rng.uniform(0.8, 1.3), v.co.z * 0.55))
+        add_proto(bm, f"INST_FloorCrumb_{vi+1}", cmat, col_crumb_p)
+
+    # Hide prototype collection cleanly from viewport & render (Geometry Nodes reads it directly!)
+    proto_col.hide_viewport = True
+    proto_col.hide_render = True
+
+    # Reusable Builder for Poisson-Disk Surface Procedural Instancing Geometry Node Group
+    def make_poisson_scatter_gn(gn_name, inst_col, dist_min=0.008, density=14000.0,
+                                smin=0.75, smax=1.30, seed=11, keep_base=True, horizontal_only=False):
+        ng = bpy.data.node_groups.new(gn_name, 'GeometryNodeTree')
+        ng.interface.new_socket("Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
+        s_den = ng.interface.new_socket("Density", in_out='INPUT', socket_type='NodeSocketFloat')
+        s_den.default_value = density
+        s_min = ng.interface.new_socket("MinDistance", in_out='INPUT', socket_type='NodeSocketFloat')
+        s_min.default_value = dist_min
+        s_sd = ng.interface.new_socket("Seed", in_out='INPUT', socket_type='NodeSocketInt')
+        s_sd.default_value = seed
+        ng.interface.new_socket("Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+
+        nodes, links = ng.nodes, ng.links
+        n_in = nodes.new("NodeGroupInput")
+        n_out = nodes.new("NodeGroupOutput")
+
+        n_dist = nodes.new("GeometryNodeDistributePointsOnFaces")
+        n_dist.distribute_method = 'POISSON'
+        links.new(n_in.outputs["Geometry"], n_dist.inputs["Mesh"])
+        links.new(n_in.outputs["MinDistance"], n_dist.inputs["Distance Min"])
+        links.new(n_in.outputs["Density"], n_dist.inputs["Density Max"])
+        links.new(n_in.outputs["Seed"], n_dist.inputs["Seed"])
+
+        n_cinfo = nodes.new("GeometryNodeCollectionInfo")
+        n_cinfo.transform_space = 'RELATIVE'
+        n_cinfo.inputs["Collection"].default_value = inst_col
+        n_cinfo.inputs["Separate Children"].default_value = True
+        n_cinfo.inputs["Reset Children"].default_value = True
+
+        # Random rotation: horizontal_only keeps pitch=0, roll=0 (Z yaw 0..tau only — strict physics!)
+        n_rrot = nodes.new("FunctionNodeRandomValue")
+        n_rrot.data_type = 'FLOAT_VECTOR'
+        n_rrot.inputs["Min"].default_value = (0.0, 0.0, 0.0) if horizontal_only else (-math.pi, -math.pi, -math.pi)
+        n_rrot.inputs["Max"].default_value = (0.0, 0.0, math.tau) if horizontal_only else (math.pi, math.pi, math.pi)
+        links.new(n_in.outputs["Seed"], n_rrot.inputs["Seed"])
+
+        # Uniform random scale
+        n_rscl = nodes.new("FunctionNodeRandomValue")
+        n_rscl.data_type = 'FLOAT'
+        n_rscl.inputs["Min"].default_value = smin
+        n_rscl.inputs["Max"].default_value = smax
+        n_rscl.inputs["Seed"].default_value = seed + 37
+
+        n_comb = nodes.new("ShaderNodeCombineXYZ")
+        links.new(n_rscl.outputs["Value"], n_comb.inputs["X"])
+        links.new(n_rscl.outputs["Value"], n_comb.inputs["Y"])
+        links.new(n_rscl.outputs["Value"], n_comb.inputs["Z"])
+
+        n_inst = nodes.new("GeometryNodeInstanceOnPoints")
+        n_inst.inputs["Pick Instance"].default_value = True
+        links.new(n_dist.outputs["Points"], n_inst.inputs["Points"])
+        links.new(n_cinfo.outputs["Instances"], n_inst.inputs["Instance"])
+        links.new(n_rrot.outputs["Value"], n_inst.inputs["Rotation"])
+        links.new(n_comb.outputs["Vector"], n_inst.inputs["Scale"])
+
+        if keep_base:
+            n_join = nodes.new("GeometryNodeJoinGeometry")
+            links.new(n_in.outputs["Geometry"], n_join.inputs["Geometry"])
+            links.new(n_inst.outputs["Instances"], n_join.inputs["Geometry"])
+            links.new(n_join.outputs["Geometry"], n_out.inputs["Geometry"])
+        else:
+            links.new(n_inst.outputs["Instances"], n_out.inputs["Geometry"])
+        return ng
+
+    def attach_gn(obj, ng, mod_name):
+        if obj is None:
+            return
+        mod = obj.modifiers.new(mod_name, 'NODES')
+        mod.node_group = ng
+
+    # 1a. Real 3D Instanced Golden Maize Kernels inside Blue Supply Tub & Green Feed Hopper!
+    gn_maize = make_poisson_scatter_gn("GN_MaizeKernelScatter", col_maize_p, dist_min=0.0085, density=16000.0, smin=0.80, smax=1.30, seed=101, keep_base=True)
+    attach_gn(bpy.data.objects.get("Maize_Tub_Fill"), gn_maize, "GN_MaizeKernels")
+    attach_gn(bpy.data.objects.get("Hopper_Maize_Bed"), gn_maize, "GN_HopperKernels")
+
+    # 1b. Real 3D Instanced Light Puff Grits inside Orange Middle Tub!
+    gn_grits = make_poisson_scatter_gn("GN_LightGritsScatter", col_grits_p, dist_min=0.0075, density=18000.0, smin=0.75, smax=1.25, seed=202, keep_base=True)
+    attach_gn(bpy.data.objects.get("Orange_Tub_GritsFill"), gn_grits, "GN_OrangeGrits")
+
+    # 2. Strictly Horizontal Starter Puff Bits instanced cleanly inside Nozzle_ScrapTub_Green (ZERO wall penetration!)
+    bm_sd = bmesh.new()
+    bmesh.ops.create_circle(bm_sd, cap_ends=True, segments=20, radius=0.072)  # Inset 6cm inside 0.13m green tub floor!
+    scrap_disc = make_mesh_obj("Nozzle_ScrapTub_GN_Emitter", bm_sd, mat=mat_puff, col_name="06_Maize_And_Puffs", smooth=False)
+    scrap_disc.location = SCRAP_TUB_POS + Vector((0.0, 0.0, 0.028))
+    gn_scrap = make_poisson_scatter_gn("GN_ScrapTubBits", col_scrap_p, dist_min=0.036, density=1800.0, smin=0.85, smax=1.15, seed=303, keep_base=False, horizontal_only=True)
+    attach_gn(scrap_disc, gn_scrap, "GN_HorizontalScraps")
+
+    # 3. Subtle Blender Guru Stray Maize & Puff Crumbs flush on the worn wood floor around extruder & tubs!
+    bm_fc = bmesh.new()
+    # Two clean local floor scatter zones: under nozzle/green tub & around catching blue tub (Z=+0.003m flush on wood!)
+    for cx, cy, sx, sy in ((0.52, 0.30, 0.65, 0.65), (1.24, 0.02, 0.85, 0.72)):
+        bmesh.ops.create_grid(bm_fc, x_segments=2, y_segments=2, size=0.5,
+                              matrix=Matrix.Translation((cx, cy, 0.003)) @ Matrix.Diagonal((sx, sy, 1.0, 1.0)))
+    floor_em = make_mesh_obj("Floor_Crumb_GN_Emitter", bm_fc, mat=mat_puff, col_name="06_Maize_And_Puffs", smooth=False)
+    gn_crumb = make_poisson_scatter_gn("GN_FloorCrumbScatter", col_crumb_p, dist_min=0.055, density=140.0, smin=0.70, smax=1.35, seed=404, keep_base=False, horizontal_only=True)
+    attach_gn(floor_em, gn_crumb, "GN_WoodFloorCrumbs")
+
+    # 4. Procedural GPU Instancing of Real Photogrammetry `tree_small_02` Outdoor Courtyard Grove!
+    tree_proto = bpy.data.objects.get("INST_Outdoor_Tree_Real")
+    if tree_proto is not None:
+        bm_tg = bmesh.new()
+        grove_pts = [
+            ( 0.22, 4.35, -0.35),
+            ( 2.25, 5.05, -0.35),
+            (-1.25, 5.75, -0.35),
+            ( 0.95, 7.60, -0.35),
+            ( 3.30, 6.80, -0.35),
+        ]
+        for gp in grove_pts:
+            bm_tg.verts.new(gp)
+        grove_obj = make_mesh_obj("Outdoor_Tree_Grove_GN", bm_tg, mat=None, col_name="00_Outdoor_Trees", smooth=False)
+
+        ng_tr = bpy.data.node_groups.new("GN_OutdoorTreeScatter", 'GeometryNodeTree')
+        ng_tr.interface.new_socket("Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
+        s_tsd = ng_tr.interface.new_socket("Seed", in_out='INPUT', socket_type='NodeSocketInt')
+        s_tsd.default_value = 77
+        s_smin = ng_tr.interface.new_socket("ScaleMin", in_out='INPUT', socket_type='NodeSocketFloat')
+        s_smin.default_value = 0.88
+        s_smax = ng_tr.interface.new_socket("ScaleMax", in_out='INPUT', socket_type='NodeSocketFloat')
+        s_smax.default_value = 1.18
+        ng_tr.interface.new_socket("Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+
+        nds, lks = ng_tr.nodes, ng_tr.links
+        ni = nds.new("NodeGroupInput")
+        no = nds.new("NodeGroupOutput")
+        noi = nds.new("GeometryNodeObjectInfo")
+        noi.inputs["Object"].default_value = tree_proto
+        noi.inputs["As Instance"].default_value = True
+
+        nrz = nds.new("FunctionNodeRandomValue")
+        nrz.data_type = 'FLOAT_VECTOR'
+        nrz.inputs["Min"].default_value = (0.0, 0.0, 0.0)
+        nrz.inputs["Max"].default_value = (0.0, 0.0, math.tau)
+        lks.new(ni.outputs["Seed"], nrz.inputs["Seed"])
+
+        nrs = nds.new("FunctionNodeRandomValue")
+        nrs.data_type = 'FLOAT'
+        lks.new(ni.outputs["ScaleMin"], nrs.inputs["Min"])
+        lks.new(ni.outputs["ScaleMax"], nrs.inputs["Max"])
+        nrs.inputs["Seed"].default_value = 123
+
+        ncb = nds.new("ShaderNodeCombineXYZ")
+        lks.new(nrs.outputs["Value"], ncb.inputs["X"])
+        lks.new(nrs.outputs["Value"], ncb.inputs["Y"])
+        lks.new(nrs.outputs["Value"], ncb.inputs["Z"])
+
+        nip = nds.new("GeometryNodeInstanceOnPoints")
+        lks.new(ni.outputs["Geometry"], nip.inputs["Points"])
+        lks.new(noi.outputs["Geometry"], nip.inputs["Instance"])
+        lks.new(nrz.outputs["Value"], nip.inputs["Rotation"])
+        lks.new(ncb.outputs["Vector"], nip.inputs["Scale"])
+        lks.new(nip.outputs["Instances"], no.inputs["Geometry"])
+
+        attach_gn(grove_obj, ng_tr, "GN_TreeGroveInstances")
+
+    print("PROCEDURAL_INSTANCING_GN_OK (4 Blender 5.3 Geometry Nodes systems attached!)", flush=True)
+
+
 def verify_scene_physics():
-    """Automated Laws-of-Physics Audit: verifies ZERO bucket penetration, ALL pipes horizontal, and ground seating!"""
+    """Automated Laws-of-Physics + Geometry Nodes Instance Audit!"""
     sc = bpy.context.scene
     sc.frame_set(TOTAL_FRAMES)  # Final frame where all 4 snapped pipes have settled inside Catch_Tub_DarkBlue!
     bpy.context.view_layer.update()
@@ -2718,10 +2943,11 @@ def verify_scene_physics():
             if abs(math.degrees(o.rotation_euler.y)) > 5.0:
                 violations.append(f"{o.name}: vertical pipe inside packing bag!")
 
+    inst_count = sum(1 for di in deps.object_instances if di.is_instance)
     if violations:
         print("PHYSICS_AUDIT_FAIL:", violations, flush=True)
         raise RuntimeError(f"Physics violations detected: {violations}")
-    print("PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room!", flush=True)
+    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room, live_GN_instances={inst_count}!", flush=True)
 
 
 def main():
@@ -2736,6 +2962,7 @@ def main():
     build_nepali_workshop_room(mat_maize, mat_puff)
     build_maize_and_dhungro_animation(mat_maize, mat_puff)
     build_chair_and_real_operator()
+    build_procedural_instancing(mat_maize, mat_puff)
     setup_blender_guru_lighting_and_camera()
 
     verify_scene_physics()
