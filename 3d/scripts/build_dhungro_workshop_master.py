@@ -33,6 +33,7 @@ os.makedirs(PREVIEW_DIR, exist_ok=True)
 
 GLB_PATH = r"C:\Users\roman\Documents\corn_puff_extruder\extracted\corn_puff_extruder\corn_puff_extruder.glb"
 MONOBLOC_CHAIR_BLEND = r"C:\Users\roman\Documents\corn_puff_extruder\assets_props\plastic_monobloc_chair_01\plastic_monobloc_chair_01_4k.blend"
+TREE_SMALL_BLEND = r"C:\Users\roman\Documents\corn_puff_extruder\assets_props\tree_small_02\tree_small_02_4k.blend"
 MAKEHUMAN_OBJ = r"C:\Users\roman\Documents\corn_puff_extruder\assets_human\makehuman_base.obj"
 ASIAN_FEMALE_TARGET = r"C:\Users\roman\Documents\corn_puff_extruder\assets_human\asian-female-young.target"
 MH_EYE_OBJ = r"C:\Users\roman\Documents\corn_puff_extruder\assets_human\high_poly_eye.obj"
@@ -962,11 +963,78 @@ def build_round_plastic_tub(name, pos, r_bot, r_top, height, mat, col_name="00_W
     return obj
 
 
+def make_painted_plaster_wall_mat():
+    """User-provided Poly Haven Painted Plaster Wall (painted_plaster_wall 2K diff + rough + normal) in clean white!"""
+    m = bpy.data.materials.new("MAT_PaintedPlasterWall")
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    set_input(bs, "Metallic", 0.0)
+    set_input(bs, "Specular IOR Level", 0.28)
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (0.55, 0.55, 0.55)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    dp = os.path.join(PROPS_TEX_2K, "wall_plaster_diff_2k.jpg")
+    rp = os.path.join(PROPS_TEX_2K, "wall_plaster_rough_2k.jpg")
+    np_p = os.path.join(PROPS_TEX_2K, "wall_plaster_nor_2k.jpg")
+
+    if os.path.exists(dp):
+        td = nt.nodes.new("ShaderNodeTexImage")
+        td.projection = 'BOX'
+        td.projection_blend = 0.25
+        td.image = bpy.data.images.load(dp, check_existing=True)
+        td.image.colorspace_settings.name = 'sRGB'
+        nt.links.new(mp.outputs["Vector"], td.inputs["Vector"])
+        # Gentle bright white paint lift while preserving real plaster variation & AO crevices
+        bc = nt.nodes.new("ShaderNodeBrightContrast")
+        bc.inputs["Bright"].default_value = 0.06
+        bc.inputs["Contrast"].default_value = 0.02
+        nt.links.new(td.outputs["Color"], bc.inputs["Color"])
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        ao.samples = 8
+        ao.inputs["Distance"].default_value = 0.35
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type = 'RGBA'
+        mx.blend_type = 'MULTIPLY'
+        mx.inputs["Factor"].default_value = 0.48
+        nt.links.new(bc.outputs["Color"], mx.inputs["A"])
+        nt.links.new(ao.outputs["Color"], mx.inputs["B"])
+        nt.links.new(mx.outputs["Result"], bs.inputs["Base Color"])
+
+    if os.path.exists(rp):
+        tr = nt.nodes.new("ShaderNodeTexImage")
+        tr.projection = 'BOX'
+        tr.projection_blend = 0.25
+        tr.image = bpy.data.images.load(rp, check_existing=True)
+        tr.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mp.outputs["Vector"], tr.inputs["Vector"])
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["To Min"].default_value = 0.68
+        mr.inputs["To Max"].default_value = 0.94
+        nt.links.new(tr.outputs["Color"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], bs.inputs["Roughness"])
+
+    if os.path.exists(np_p):
+        tn = nt.nodes.new("ShaderNodeTexImage")
+        tn.projection = 'BOX'
+        tn.projection_blend = 0.25
+        tn.image = bpy.data.images.load(np_p, check_existing=True)
+        tn.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mp.outputs["Vector"], tn.inputs["Vector"])
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = 0.85
+        nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    return m
+
+
 def build_nepali_workshop_room(mat_maize, mat_puff):
     col = "00_Workshop_Room"
-    # Clean Painted White Interior Matte Wall (fine paint-roller micro-bump + subtle AO corners!)
-    mat_wall = make_pbr_simple("MAT_PaintedWhiteWall", (0.91, 0.91, 0.89), 0.72, 0.88, bump_str=0.045, n_scale=85.0)
-    set_input(mat_wall.node_tree.nodes["Principled BSDF"], "Specular IOR Level", 0.28)
+    # User-provided Poly Haven Painted Plaster Wall (painted_plaster_wall 2K PBR!)
+    mat_wall = make_painted_plaster_wall_mat()
 
     # Iconic Corrugated Galvanized Zinc Roof Sheet (Jasta Paata) + Steel Roof Purlins at 10 ft height!
     mat_tin_roof = make_pbr_simple("MAT_CorrugatedTinRoof", (0.50, 0.51, 0.53), 0.34, 0.58, met=0.82, bump_str=0.08, n_scale=18.0)
@@ -1065,153 +1133,173 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         bmesh.ops.create_cube(bm_bm, size=1.0, matrix=Matrix.Translation(((ROOM_X0 + ROOM_X1) * 0.5, py, pz)) @ Matrix.Diagonal((ROOM_LEN_X, 0.055, 0.065, 1.0)))
         make_mesh_obj(f"Roof_Purlin_{py:.1f}", bm_bm, mat=mat_roof_beam, col_name=col, smooth=False)
 
-    # 2b. REALISTIC 3D SUNLIT OUTDOOR TREES (Branching twigs + thousands of individual oval leaf cards + warm morning sky!)
+    # 2b. REAL POLY HAVEN PHOTOGRAMMETRY TREES (`tree_small_02`) OUTSIDE WINDOW + NATURAL DAYLIGHT!
     col_out = "00_Outdoor_Trees"
-    mat_bark = make_pbr_simple("MAT_TreeBark", (0.20, 0.14, 0.09), 0.78, 0.94, bump_str=0.38, n_scale=30.0)
-    # Realistic sunlit leaf shader with random-per-island / object-noise color breakup (golden sunlit tips + deep emerald shade!)
-    def make_leaf_mat(name, c_dark, c_bright):
-        ml = bpy.data.materials.new(name)
-        ml.use_nodes = True
-        nt_l = ml.node_tree
-        bs_l = nt_l.nodes["Principled BSDF"]
-        set_input(bs_l, "Roughness", 0.46)
-        set_input(bs_l, "Specular IOR Level", 0.42)
-        set_input(bs_l, "Subsurface Weight", 0.55)
-        set_input(bs_l, "Subsurface Scale", 0.015)
-        set_input(bs_l, "Subsurface Radius", (0.85, 1.0, 0.25))
-        tc_l = nt_l.nodes.new("ShaderNodeTexCoord")
-        n_l = nt_l.nodes.new("ShaderNodeTexNoise")
-        n_l.inputs["Scale"].default_value = 3.8
-        n_l.inputs["Detail"].default_value = 4.0
-        nt_l.links.new(tc_l.outputs["Object"], n_l.inputs["Vector"])
-        cr_l = nt_l.nodes.new("ShaderNodeValToRGB")
-        cr_l.color_ramp.elements[0].position = 0.28
-        cr_l.color_ramp.elements[0].color = srgb_to_lin(c_dark)
-        cr_l.color_ramp.elements[1].position = 0.74
-        cr_l.color_ramp.elements[1].color = srgb_to_lin(c_bright)
-        nt_l.links.new(n_l.outputs["Fac"], cr_l.inputs["Fac"])
-        nt_l.links.new(cr_l.outputs["Color"], bs_l.inputs["Base Color"])
-        return ml
-
-    mat_leaf_sun = make_leaf_mat("MAT_TreeLeaves_Sunlit", (0.08, 0.24, 0.045), (0.34, 0.54, 0.11))
     mat_grass = make_pbr_simple("MAT_OutdoorGround", (0.16, 0.28, 0.09), 0.80, 0.95, bump_str=0.25, n_scale=16.0)
-
     bm_gr = bmesh.new()
-    bmesh.ops.create_grid(bm_gr, x_segments=4, y_segments=4, size=18.0)
+    bmesh.ops.create_grid(bm_gr, x_segments=4, y_segments=4, size=20.0)
     for v in bm_gr.verts:
-        v.co += Vector((0.8, 10.0, -0.25))
+        v.co += Vector((0.8, 10.5, -0.30))
     make_mesh_obj("Outdoor_GardenGround", bm_gr, mat=mat_grass, col_name=col_out, smooth=False)
 
-    def add_leaf_diamond(bm, center, d_fwd, d_side, l_len, l_wid):
-        """Individual 4-vertex organic pointed oval leaf card (zero blocky sphere blobs!)."""
-        p0 = center
-        p1 = center + d_fwd * (l_len * 0.45) + d_side * (l_wid * 0.5)
-        p2 = center + d_fwd * l_len
-        p3 = center + d_fwd * (l_len * 0.45) - d_side * (l_wid * 0.5)
-        v0 = bm.verts.new(p0)
-        v1 = bm.verts.new(p1)
-        v2 = bm.verts.new(p2)
-        v3 = bm.verts.new(p3)
-        bm.faces.new((v0, v1, v2, v3))
+    # Append real `tree_small_02_LOD1` once, wire compact 1K PBR + alpha leaves, decimate gently for compact GitHub size, and instance 3x!
+    with bpy.data.libraries.load(TREE_SMALL_BLEND, link=False) as (data_from, data_to):
+        data_to.objects = ["tree_small_02_LOD1"]
 
-    # 4 natural courtyard trees placed at realistic outdoor distance (Y = 4.2m .. 8.2m) so crisp blue sky + sunlit leafy branches show through window!
-    tree_specs = [
-        (Vector((-0.35, 4.4, -0.25)), 1.90, 0.095, 1.15, 101),
-        (Vector(( 2.05, 5.0, -0.25)), 2.25, 0.110, 1.30, 202),
-        (Vector(( 0.85, 7.6, -0.25)), 2.80, 0.145, 1.65, 303),
-        (Vector((-1.90, 6.2, -0.25)), 2.35, 0.115, 1.35, 404),
+    tree_base = next(o for o in data_to.objects if o is not None)
+    tree_base.name = "Outdoor_Tree_Real_1"
+    link_col(tree_base, col_out)
+
+    # Helper to build compact 1K UV-mapped PBR material for trunk / branches / leaves
+    def make_tree_part_mat(name, pref, alpha_png=None, sss=0.0, nor_s=0.85):
+        mt = bpy.data.materials.new(name)
+        mt.use_nodes = True
+        nt_t = mt.node_tree
+        bs_t = nt_t.nodes["Principled BSDF"]
+        tc_t = nt_t.nodes.new("ShaderNodeTexCoord")
+        if sss > 0:
+            set_input(bs_t, "Subsurface Weight", sss)
+            set_input(bs_t, "Subsurface Scale", 0.015)
+            set_input(bs_t, "Subsurface Radius", (0.85, 1.0, 0.28))
+        dp = os.path.join(PROPS_TEX_2K, f"{pref}_diff_1k.jpg")
+        rp = os.path.join(PROPS_TEX_2K, f"{pref}_rough_1k.jpg")
+        np_p = os.path.join(PROPS_TEX_2K, f"{pref}_nor_1k.jpg")
+        if os.path.exists(dp):
+            td = nt_t.nodes.new("ShaderNodeTexImage")
+            td.image = bpy.data.images.load(dp, check_existing=True)
+            td.image.colorspace_settings.name = 'sRGB'
+            nt_t.links.new(tc_t.outputs["UV"], td.inputs["Vector"])
+            nt_t.links.new(td.outputs["Color"], bs_t.inputs["Base Color"])
+        if os.path.exists(rp):
+            tr = nt_t.nodes.new("ShaderNodeTexImage")
+            tr.image = bpy.data.images.load(rp, check_existing=True)
+            tr.image.colorspace_settings.name = 'Non-Color'
+            nt_t.links.new(tc_t.outputs["UV"], tr.inputs["Vector"])
+            nt_t.links.new(tr.outputs["Color"], bs_t.inputs["Roughness"])
+        if os.path.exists(np_p):
+            tn = nt_t.nodes.new("ShaderNodeTexImage")
+            tn.image = bpy.data.images.load(np_p, check_existing=True)
+            tn.image.colorspace_settings.name = 'Non-Color'
+            nt_t.links.new(tc_t.outputs["UV"], tn.inputs["Vector"])
+            nm = nt_t.nodes.new("ShaderNodeNormalMap")
+            nm.inputs["Strength"].default_value = nor_s
+            nt_t.links.new(tn.outputs["Color"], nm.inputs["Color"])
+            nt_t.links.new(nm.outputs["Normal"], bs_t.inputs["Normal"])
+        if alpha_png and os.path.exists(alpha_png):
+            ta = nt_t.nodes.new("ShaderNodeTexImage")
+            ta.image = bpy.data.images.load(alpha_png, check_existing=True)
+            ta.image.colorspace_settings.name = 'Non-Color'
+            nt_t.links.new(tc_t.outputs["UV"], ta.inputs["Vector"])
+            nt_t.links.new(ta.outputs["Color"], bs_t.inputs["Alpha"])
+        return mt
+
+    mt_branch = make_tree_part_mat("MAT_TreeSmall02_Branches", "tree_branch")
+    mt_leaves = make_tree_part_mat("MAT_TreeSmall02_Leaves", "tree_leaves",
+                                   alpha_png=os.path.join(PROPS_TEX_2K, "tree_leaves_alpha_1k.png"), sss=0.45)
+    mt_trunk  = make_tree_part_mat("MAT_TreeSmall02_Trunk", "tree_trunk")
+
+    # Map existing material slots (branches, leaves, trunk) to our compact 1K materials!
+    for si, orig_m in enumerate(list(tree_base.data.materials)):
+        onm = orig_m.name.lower() if orig_m else ""
+        if "leave" in onm:
+            tree_base.data.materials[si] = mt_leaves
+        elif "branch" in onm:
+            tree_base.data.materials[si] = mt_branch
+        else:
+            tree_base.data.materials[si] = mt_trunk
+
+    # Purge ONLY unused original 4K tree materials & huge 4K PNG/EXR images before packing!
+    for m in list(bpy.data.materials):
+        if "tree_small_02" in m.name and m.users == 0:
+            bpy.data.materials.remove(m)
+    for img in list(bpy.data.images):
+        if "tree_small_02" in img.name and img.users == 0:
+            bpy.data.images.remove(img)
+
+    # Apply gentle Decimate (0.24 -> ~90k faces, crisp photogrammetry canopy & keeps .blend ~25MB for GitHub!)
+    bpy.ops.object.select_all(action='DESELECT')
+    tree_base.select_set(True)
+    bpy.context.view_layer.objects.active = tree_base
+    dec = tree_base.modifiers.new("OptDecimate", 'DECIMATE')
+    dec.ratio = 0.24
+    bpy.ops.object.modifier_apply(modifier="OptDecimate")
+
+    # Place 3 instanced real `tree_small_02` trees naturally outside the sunlit window!
+    tree_placements = [
+        (( 0.25, 4.3, -0.35), (0, 0,  25), 0.92, False),
+        (( 2.25, 5.1, -0.35), (0, 0, 145), 1.05, True),
+        ((-1.25, 5.8, -0.35), (0, 0, -60), 1.12, True),
     ]
-    for ti, (tpos, th, rt, cs, tseed) in enumerate(tree_specs):
-        rt_rng = random.Random(tseed)
-        bm_tr = bmesh.new()
-        bm_lf = bmesh.new()
-        # Slightly leaning natural trunk
-        lean = Vector((rt_rng.uniform(-0.14, 0.14), rt_rng.uniform(-0.10, 0.10), th))
-        q_tr = Vector((0, 0, 1)).rotation_difference(lean.normalized()).to_matrix().to_4x4()
-        bmesh.ops.create_cone(bm_tr, cap_ends=True, segments=10, radius1=rt, radius2=rt * 0.52, depth=lean.length,
-                              matrix=Matrix.Translation(tpos + lean * 0.5) @ q_tr)
-        crown_base = tpos + lean * 0.85
+    for ti, (loc, rot, sc, cast_sh) in enumerate(tree_placements):
+        if ti == 0:
+            to = tree_base
+        else:
+            to = bpy.data.objects.new(f"Outdoor_Tree_Real_{ti+1}", tree_base.data)
+            link_col(to, col_out)
+        to.location = Vector(loc)
+        to.rotation_euler = tuple(math.radians(a) for a in rot)
+        to.scale = (sc, sc, sc)
+        to.visible_shadow = cast_sh
 
-        # 7 primary branches -> 3 secondary twigs each -> hundreds of individual leaf cards!
-        for bi in range(7):
-            ang = bi * math.tau / 7.0 + rt_rng.uniform(-0.28, 0.28)
-            blen = (0.95 + rt_rng.uniform(0.0, 0.55)) * cs
-            tilt = math.radians(28 + rt_rng.uniform(-8, 22))
-            bdir = Vector((math.sin(tilt) * math.cos(ang), math.sin(tilt) * math.sin(ang), math.cos(tilt))).normalized()
-            b_start = crown_base + Vector((0, 0, rt_rng.uniform(-0.20, 0.25) * cs))
-            b_end = b_start + bdir * blen
-            qb = Vector((0, 0, 1)).rotation_difference(bdir).to_matrix().to_4x4()
-            bmesh.ops.create_cone(bm_tr, cap_ends=True, segments=7, radius1=rt * 0.42, radius2=rt * 0.12, depth=blen,
-                                  matrix=Matrix.Translation((b_start + b_end) * 0.5) @ qb)
+    # CORRECTED POWER SOCKETS & ORDERED MOTOR CABLE:
+    # 1. Main Nepali White Wall Switchboard on the RIGHT side of Back Wall behind seated operator (exact match to 11.32.50 AM 0:00!)
+    mat_sock_dark = make_pbr_simple("MAT_SocketPinDark", (0.06, 0.06, 0.07), 0.35, 0.50)
+    mat_red_ind = make_pbr_simple("MAT_SocketRedSwitch", (0.82, 0.08, 0.06), 0.25, 0.40)
 
-            # Secondary twigs & lush delicate leaf sprays
-            for sw in range(3):
-                t_start = b_start.lerp(b_end, 0.45 + 0.26 * sw)
-                sang = ang + rt_rng.uniform(-0.95, 0.95)
-                stilt = math.radians(38 + rt_rng.uniform(-18, 28))
-                sdir = Vector((math.sin(stilt) * math.cos(sang), math.sin(stilt) * math.sin(sang), math.cos(stilt))).normalized()
-                slen = (0.48 + rt_rng.uniform(0.0, 0.30)) * cs
-                t_end = t_start + sdir * slen
-                qs = Vector((0, 0, 1)).rotation_difference(sdir).to_matrix().to_4x4()
-                bmesh.ops.create_cone(bm_tr, cap_ends=True, segments=5, radius1=rt * 0.14, radius2=rt * 0.04, depth=slen,
-                                      matrix=Matrix.Translation((t_start + t_end) * 0.5) @ qs)
+    def build_detailed_socket_plate(name, loc, rot_z_deg, add_conduit_down=True):
+        bm_sb = bmesh.new()
+        bmesh.ops.create_cube(bm_sb, size=1.0, matrix=Matrix.Diagonal((0.18, 0.032, 0.115, 1.0)))
+        bmesh.ops.bevel(bm_sb, geom=list(bm_sb.edges), offset=0.004, segments=2, affect='EDGES', clamp_overlap=True)
+        # 4 white rocker switches on left half
+        for sx in (-0.062, -0.042, -0.022, -0.002):
+            bmesh.ops.create_cube(bm_sb, size=1.0, matrix=Matrix.Translation((sx, -0.020, 0.0)) @ Matrix.Diagonal((0.014, 0.010, 0.030, 1.0)))
+        # Straight vertical white PVC conduit down wall if requested
+        if add_conduit_down:
+            bmesh.ops.create_cone(bm_sb, cap_ends=True, segments=12, radius1=0.0085, radius2=0.0085, depth=loc[2] - 0.05,
+                                  matrix=Matrix.Translation((0.0, 0.004, -(loc[2] - 0.05) * 0.5 - 0.05)))
+        sb = make_mesh_obj(name, bm_sb, mat=mat_switchbox, col_name=col, smooth=True)
+        sb.location = Vector(loc)
+        sb.rotation_euler = (0.0, 0.0, math.radians(rot_z_deg))
+        # Dark 3-pin socket holes + red indicator dot on right half of plate
+        bm_hd = bmesh.new()
+        for px, pz in ((0.048, 0.016), (0.034, -0.010), (0.062, -0.010)):
+            bmesh.ops.create_cone(bm_hd, cap_ends=True, segments=10, radius1=0.0042, radius2=0.0042, depth=0.006,
+                                  matrix=Matrix.Translation((px, -0.017, pz)) @ Matrix.Rotation(math.radians(90), 4, 'X'))
+        hd = make_mesh_obj(f"{name}_Pins", bm_hd, mat=mat_sock_dark, col_name=col, smooth=False)
+        hd.parent = sb
+        bm_ri = bmesh.new()
+        bmesh.ops.create_cube(bm_ri, size=1.0, matrix=Matrix.Translation((0.020, -0.019, 0.026)) @ Matrix.Diagonal((0.010, 0.006, 0.010, 1.0)))
+        ri = make_mesh_obj(f"{name}_Indicator", bm_ri, mat=mat_red_ind, col_name=col, smooth=False)
+        ri.parent = sb
+        return sb
 
-                # Scatter 26 delicate individual leaf cards around each twig tip!
-                for _ in range(26):
-                    lp = t_start.lerp(t_end, rt_rng.uniform(0.25, 1.15)) + Vector((
-                        rt_rng.uniform(-0.34, 0.34), rt_rng.uniform(-0.34, 0.34), rt_rng.uniform(-0.22, 0.28)
-                    )) * cs
-                    lf_fwd = Vector((rt_rng.uniform(-1, 1), rt_rng.uniform(-1, 1), rt_rng.uniform(-0.6, 0.9))).normalized()
-                    lf_side = lf_fwd.cross(Vector((0, 0, 1)) if abs(lf_fwd.z) < 0.9 else Vector((1, 0, 0))).normalized()
-                    add_leaf_diamond(bm_lf, lp, lf_fwd, lf_side, rt_rng.uniform(0.08, 0.14) * cs, rt_rng.uniform(0.045, 0.085) * cs)
+    # Main wall switchboard behind seated operator on the RIGHT side (matches reference video 11.32.50 AM 0:00!)
+    build_detailed_socket_plate("Wall_MainSwitchboard_Right", (2.06, ROOM_Y1 - 0.016, 1.48), 0.0, add_conduit_down=False)
 
-        make_mesh_obj(f"Outdoor_TreeTrunk_{ti+1}", bm_tr, mat=mat_bark, col_name=col_out, smooth=True)
-        lf_o = make_mesh_obj(f"Outdoor_TreeLeaves_{ti+1}", bm_lf, mat=mat_leaf_sun, col_name=col_out, smooth=False)
-        lf_o.visible_shadow = (ti >= 2)
+    # 2. Dedicated Motor Power Socket on the LEFT WALL directly beside the electric motor (SAME side as motor, NOT opposite wall!)
+    build_detailed_socket_plate("Wall_MotorSocket_Left", (ROOM_X0 + 0.016, -0.34, 0.58), -90.0, add_conduit_down=True)
 
-    # Delicate leafy courtyard garden hedge below window sill (Y=3.6m, individual leaf cards!)
-    bm_sh = bmesh.new()
-    rng_t = random.Random(707)
-    for sx in (-0.8, 0.1, 1.0, 1.9, 2.7):
-        for _ in range(110):
-            lp = Vector((sx + rng_t.uniform(-0.55, 0.55), 3.6 + rng_t.uniform(-0.35, 0.45), 0.15 + rng_t.uniform(0.0, 0.85)))
-            lf_fwd = Vector((rng_t.uniform(-1, 1), rng_t.uniform(-1, 1), rng_t.uniform(-0.4, 1.0))).normalized()
-            lf_side = lf_fwd.cross(Vector((0, 0, 1)) if abs(lf_fwd.z) < 0.9 else Vector((1, 0, 0))).normalized()
-            add_leaf_diamond(bm_sh, lp, lf_fwd, lf_side, rng_t.uniform(0.08, 0.14), rng_t.uniform(0.045, 0.08))
-    sh_o = make_mesh_obj("Outdoor_GardenShrubs", bm_sh, mat=mat_leaf_sun, col_name=col_out, smooth=False)
-    sh_o.visible_shadow = False
+    # Neat 3-pin black plug inserted into Wall_MotorSocket_Left + short, strictly ordered power cable straight to motor_terminal_box!
+    bm_pl = bmesh.new()
+    bmesh.ops.create_cube(bm_pl, size=1.0, matrix=Matrix.Translation((ROOM_X0 + 0.048, -0.388, 0.58)) @ Matrix.Diagonal((0.042, 0.048, 0.046, 1.0)))
+    bmesh.ops.bevel(bm_pl, geom=list(bm_pl.edges), offset=0.004, segments=2, affect='EDGES', clamp_overlap=True)
+    make_mesh_obj("Motor_PowerPlug", bm_pl, mat=mat_cable, col_name=col, smooth=True)
 
-    # NEAT, ORDERED Industrial Electrical Routing:
-    # White wall switchboard -> straight vertical PVC conduit clipped flush to back wall ->
-    # straight horizontal baseboard run with cable clips -> 90 deg flat floor run under stand center ->
-    # straight vertical rise into EXACT center of motor_terminal_box (-0.04, -0.30, 0.257)!
-    bm_sw = bmesh.new()
-    bmesh.ops.create_cube(bm_sw, size=1.0, matrix=Matrix.Translation((-0.52, ROOM_Y1 - 0.024, 1.24)) @ Matrix.Diagonal((0.15, 0.046, 0.12, 1.0)))
-    bmesh.ops.bevel(bm_sw, geom=list(bm_sw.edges), offset=0.004, segments=2, affect='EDGES', clamp_overlap=True)
-    # Straight clipped vertical PVC conduit flush against back wall
-    bmesh.ops.create_cone(bm_sw, cap_ends=True, segments=12, radius1=0.009, radius2=0.009, depth=1.18,
-                          matrix=Matrix.Translation((-0.52, ROOM_Y1 - 0.012, 0.60)))
-    # Neat wall/floor PVC cable clips holding the cable strictly ordered along baseboard & wood floor!
-    for cx, cy, cz in ((-0.52, ROOM_Y1 - 0.014, 0.85), (-0.52, ROOM_Y1 - 0.014, 0.35), (-0.28, ROOM_Y1 - 0.025, 0.014), (-0.04, 0.85, 0.012), (-0.04, 0.10, 0.012)):
-        bmesh.ops.create_cube(bm_sw, size=1.0, matrix=Matrix.Translation((cx, cy, cz)) @ Matrix.Diagonal((0.024, 0.024, 0.018, 1.0)))
-    make_mesh_obj("Wall_WhiteSwitchboard", bm_sw, mat=mat_switchbox, col_name=col, smooth=True)
-
-    # Ordered poly-curve with tight smooth bends hugging baseboard (Z=0.010), wood floor (Z=0.010), and motor terminal box gland!
+    # Short, straight, clipped black power cable along left wall -> flat on wood floor -> straight into left entry of motor_terminal_box (-0.085, -0.34, 0.257)!
     c_data = bpy.data.curves.new("Motor_PowerCable_Curve", 'CURVE')
     c_data.dimensions = '3D'
     c_data.bevel_depth = 0.0065
     c_data.bevel_resolution = 5
     sp = c_data.splines.new('POLY')
     pts_cab = [
-        (-0.52, ROOM_Y1 - 0.014, 0.025),
-        (-0.52, ROOM_Y1 - 0.026, 0.010),
-        (-0.08, ROOM_Y1 - 0.026, 0.010),
-        (-0.04, ROOM_Y1 - 0.065, 0.010),
-        (-0.04,  0.55,           0.010),
-        (-0.04, -0.22,           0.010),
-        (-0.04, -0.26,           0.040),
-        (-0.04, -0.275,          0.220),
-        (-0.04, -0.305,          0.255),  # Plugs DEAD CENTER into back of motor_terminal_box!
+        (ROOM_X0 + 0.055, -0.388, 0.555),
+        (ROOM_X0 + 0.045, -0.388, 0.040),
+        (ROOM_X0 + 0.080, -0.388, 0.010),
+        (-0.55,           -0.340, 0.010),
+        (-0.14,           -0.340, 0.010),
+        (-0.105,          -0.340, 0.045),
+        (-0.105,          -0.340, 0.235),
+        (-0.082,          -0.340, 0.257),  # Plugs DEAD CENTER into left gland of motor_terminal_box!
     ]
     sp.points.add(len(pts_cab) - 1)
     for idx_p, pt in enumerate(pts_cab):
