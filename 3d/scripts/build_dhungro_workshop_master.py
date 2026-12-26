@@ -1346,10 +1346,11 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         set_input(bse, "Emission Strength", strength)
         return me_m
 
-    mat_led_green = make_emissive_mat("MAT_Emissive_RunLED_Green", (0.08, 1.0, 0.28), 22.0)
-    mat_led_amber = make_emissive_mat("MAT_Emissive_PowerLED_Amber", (1.0, 0.56, 0.06), 16.0)
-    mat_led_red   = make_emissive_mat("MAT_Emissive_SwitchLED_Red", (1.0, 0.12, 0.06), 14.0)
-    mat_led_tube  = make_emissive_mat("MAT_Emissive_OverheadLEDTube", (1.0, 0.94, 0.84), 14.0)
+    mat_led_green = make_emissive_mat("MAT_Emissive_RunLED_Green", (0.08, 1.0, 0.30), 36.0)
+    mat_led_amber = make_emissive_mat("MAT_Emissive_PowerLED_Amber", (1.0, 0.56, 0.06), 28.0)
+    mat_led_red   = make_emissive_mat("MAT_Emissive_SwitchLED_Red", (1.0, 0.10, 0.05), 28.0)
+    mat_led_cyan  = make_emissive_mat("MAT_Emissive_DigitalMeter_Cyan", (0.08, 0.92, 1.0), 20.0)
+    mat_led_tube  = make_emissive_mat("MAT_Emissive_OverheadLEDTube", (1.0, 0.94, 0.84), 22.0)
 
     # Real Glowing Red 7-Segment LED Display ('0.48 kg') behind dark smoked glass!
     mat_led = bpy.data.materials.new("MAT_ScaleLED")
@@ -1364,10 +1365,10 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         tx_l.image = bpy.data.images.load(LED_PNG, check_existing=True)
         tx_l.image.colorspace_settings.name = 'sRGB'
         nt_l.links.new(tx_l.outputs["Color"], bs_led.inputs["Emission Color"])
-        set_input(bs_led, "Emission Strength", 6.5)
+        set_input(bs_led, "Emission Strength", 16.0)
     else:
         set_input(bs_led, "Emission Color", (1.0, 0.14, 0.05, 1.0))
-        set_input(bs_led, "Emission Strength", 6.0)
+        set_input(bs_led, "Emission Strength", 14.0)
 
     # 1. Exact 15ft x 13ft Worn Wood Floor (wood_floor_worn, Z = 0.000m, ZERO carpet!) + Cycles Shadow Caustics Receiver!
     bm_fl = bmesh.new()
@@ -1574,24 +1575,28 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     # 2. Dedicated Motor Power Socket + Industrial Starter Box with Emissive Green/Amber LEDs on LEFT WALL!
     build_detailed_socket_plate("Wall_MotorSocket_Left", (ROOM_X0 + 0.016, -0.34, 0.58), -90.0, add_conduit_down=True)
 
-    # Compact industrial DOL Motor Starter Control Box mounted cleanly on back-left wall near machine (clearly visible in camera for Emissive Bloom!)
+    # Compact industrial DOL Motor Starter Control Panel with glowing Pilot Lamps + Digital Volt/Amp Display (crisp Emissive + Bloom!)
     bm_st = bmesh.new()
-    bmesh.ops.create_cube(bm_st, size=1.0, matrix=Matrix.Diagonal((0.15, 0.075, 0.21, 1.0)))
+    bmesh.ops.create_cube(bm_st, size=1.0, matrix=Matrix.Diagonal((0.16, 0.075, 0.23, 1.0)))
     bmesh.ops.bevel(bm_st, geom=list(bm_st.edges), offset=0.005, segments=2, affect='EDGES', clamp_overlap=True)
     st_box = make_mesh_obj("Wall_MotorStarter_Box", bm_st, mat=mat_scale_body, col_name=col, smooth=True)
     st_box.location = Vector((-0.82, ROOM_Y1 - 0.042, 1.44))
-    for led_nm, lx, lmat in (("Starter_LED_GreenRun", -0.032, mat_led_green), ("Starter_LED_AmberPower", 0.032, mat_led_amber)):
+    for led_nm, lx, lmat in (("Starter_LED_GreenRun", -0.034, mat_led_green), ("Starter_LED_AmberPower", 0.034, mat_led_amber)):
         bm_ld = bmesh.new()
-        bmesh.ops.create_icosphere(bm_ld, subdivisions=2, radius=0.012, matrix=Matrix.Translation((lx, -0.040, 0.045)))
+        bmesh.ops.create_icosphere(bm_ld, subdivisions=2, radius=0.013, matrix=Matrix.Translation((lx, -0.040, 0.058)))
         lo = make_mesh_obj(led_nm, bm_ld, mat=lmat, col_name=col, smooth=True)
         lo.parent = st_box
+    bm_dm = bmesh.new()
+    bmesh.ops.create_cube(bm_dm, size=1.0, matrix=Matrix.Translation((0.0, -0.040, -0.012)) @ Matrix.Diagonal((0.095, 0.006, 0.034, 1.0)))
+    dm_o = make_mesh_obj("Starter_DigitalMeter_Emissive", bm_dm, mat=mat_led_cyan, col_name=col, smooth=False)
+    dm_o.parent = st_box
 
-    # Overhead Workshop LED Batten Tube Light mounted cleanly along back-center ceiling purlin (motivated practical + bloom!)
+    # Visible Upper Back-Wall Workshop LED Batten Tube Light right above the window (clearly visible in frame for crisp Emissive + Bloom!)
     bm_tl = bmesh.new()
-    bmesh.ops.create_cube(bm_tl, size=1.0, matrix=Matrix.Translation((0.84, 0.65, ROOM_HGT_Z - 0.22)) @ Matrix.Diagonal((1.22, 0.055, 0.038, 1.0)))
+    bmesh.ops.create_cube(bm_tl, size=1.0, matrix=Matrix.Translation((0.84, ROOM_Y1 - 0.032, 2.40)) @ Matrix.Diagonal((1.28, 0.052, 0.036, 1.0)))
     make_mesh_obj("Workshop_LED_Housing", bm_tl, mat=mat_switchbox, col_name=col, smooth=False)
     bm_td = bmesh.new()
-    bmesh.ops.create_cube(bm_td, size=1.0, matrix=Matrix.Translation((0.84, 0.65, ROOM_HGT_Z - 0.245)) @ Matrix.Diagonal((1.18, 0.036, 0.022, 1.0)))
+    bmesh.ops.create_cube(bm_td, size=1.0, matrix=Matrix.Translation((0.84, ROOM_Y1 - 0.056, 2.385)) @ Matrix.Diagonal((1.22, 0.030, 0.024, 1.0)))
     make_mesh_obj("Workshop_LED_TubeLight", bm_td, mat=mat_led_tube, col_name=col, smooth=True)
 
     # Polished Stainless-Steel Drip & Inspection Tray seated flush on Z=0.002m under Extruder Frame (razor-sharp planar reflections!)
@@ -1976,15 +1981,119 @@ def import_and_upgrade_extruder():
             for ch in o.children_recursive:
                 link_col(ch, cname)
 
-    # 3-Layer Metallic Paint + subtle corn-flour workshop dust!
-    mat_blue = make_metallic_paint_mat("MAT_MetallicBlue_Frame", (0.032, 0.20, 0.64), 0.85, 0.16, 0.28, 0.055, 700.0, 0.0024, 0.20)
-    mat_green = make_metallic_paint_mat("MAT_MetallicGreen_Hopper", (0.032, 0.32, 0.13), 0.84, 0.17, 0.29, 0.055, 680.0, 0.0020, 0.24)
-    mat_red = make_metallic_paint_mat("MAT_MetallicRed_Flywheel", (0.56, 0.036, 0.044), 0.86, 0.18, 0.30, 0.055, 650.0, 0.0024, 0.14)
-    mat_motor = make_metallic_paint_mat("MAT_MetallicCharcoal_Motor", (0.075, 0.085, 0.10), 0.88, 0.22, 0.34, 0.075, 620.0, 0.0018, 0.16)
+    # Industrial Hammer-Tone Metallic Frame + Authentic Brushed Stainless Hopper (matched to real Nepali factory video v2_1 & v2_2!)
+    mat_frame_steel = make_metallic_paint_mat("MAT_IndustrialFrame_Steel", (0.11, 0.14, 0.18), 0.86, 0.24, 0.40, 0.09, 520.0, 0.0022, 0.24)
+    mat_barrel_iron = make_metallic_paint_mat("MAT_ExtruderBarrel_Iron", (0.14, 0.12, 0.11), 0.82, 0.30, 0.48, 0.12, 480.0, 0.0020, 0.26)
+    mat_hopper_ss = make_cnc_steel_mat("MAT_Hopper_StainlessSteel", heat_patina=False)
+    mat_red = make_metallic_paint_mat("MAT_CastIron_Flywheel", (0.28, 0.09, 0.07), 0.84, 0.26, 0.42, 0.09, 560.0, 0.0024, 0.18)
+    mat_motor = make_metallic_paint_mat("MAT_MetallicCharcoal_Motor", (0.075, 0.088, 0.105), 0.88, 0.22, 0.34, 0.075, 620.0, 0.0018, 0.16)
     mat_steel = make_cnc_steel_mat("MAT_MachinedSteel_CNC", heat_patina=False)
     mat_nozzle = make_cnc_steel_mat("MAT_DieNozzle_HeatSteel", heat_patina=True)
     mat_iron = make_cast_iron_mat()
     mat_belt = make_vbelt_mat()
+    mat_rubber_foot = make_pbr_simple("MAT_AntiVibRubber", (0.03, 0.032, 0.035), 0.65, 0.85, bump_str=0.06)
+
+    # Remove clunky oversized boxy GLB stand frame parts and replace with authentic heavy-duty welded L-angle & C-channel industrial frame!
+    old_frame_prefixes = (
+        "bottom_rail_", "cross_rail_", "stand_leg_", "stand_brace_",
+        "frame_foot_pads", "motor_mount_", "top_mounting_plate", "top_plate_bolts"
+    )
+    for o in list(bpy.data.objects):
+        if any(o.name.lower().startswith(pf) for pf in old_frame_prefixes):
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    # Build Authentic Heavy-Duty Welded C-Channel Base Skid + Open L-Angle Steel Extruder Stand (exact mechanical fit!)
+    col_fr = "01_Industrial_Steel_Frame"
+    bm_fr = bmesh.new()
+
+    def add_box(bm, cx, cy, cz, sx, sy, sz):
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((cx, cy, cz)) @ Matrix.Diagonal((sx, sy, sz, 1.0)))
+
+    def add_l_angle_leg(bm, cx, cy, z0, z1, sx_dir, sy_dir, leg_w=0.044, th=0.0065):
+        """True open L-section structural angle-iron steel leg!"""
+        h = z1 - z0
+        zc = (z0 + z1) * 0.5
+        add_box(bm, cx + sx_dir * (leg_w * 0.5 - th * 0.5), cy, zc, leg_w, th, h)
+        add_box(bm, cx, cy + sy_dir * (leg_w * 0.5 - th * 0.5), zc, th, leg_w, h)
+
+    def add_c_channel_y(bm, cx, y0, y1, z0, h=0.062, fl_w=0.036, th=0.0065, open_dir=1.0):
+        """True C-channel steel longitudinal skid beam along Y!"""
+        L = y1 - y0
+        yc = (y0 + y1) * 0.5
+        zc = z0 + h * 0.5
+        # Vertical web
+        add_box(bm, cx, yc, zc, th, L, h)
+        # Top & bottom horizontal flanges
+        add_box(bm, cx + open_dir * (fl_w * 0.5), yc, z0 + h - th * 0.5, fl_w, L, th)
+        add_box(bm, cx + open_dir * (fl_w * 0.5), yc, z0 + th * 0.5, fl_w, L, th)
+
+    # 1. Twin Parallel Welded C-Channel Steel Floor Skid Rails (Y = -0.60 .. +0.58, Z = 0.014 .. 0.076)
+    add_c_channel_y(bm_fr, -0.185, -0.60, 0.58, 0.014, h=0.062, fl_w=0.038, th=0.007, open_dir=1.0)
+    add_c_channel_y(bm_fr,  0.200, -0.60, 0.58, 0.014, h=0.062, fl_w=0.038, th=0.007, open_dir=-1.0)
+
+    # 2. Welded Cross-Channel Beams tying skid together + Slotted Motor Slide Deck directly under motor_feet (Z=0.102m!)
+    for cy_bar in (-0.57, -0.37, -0.08, 0.16, 0.55):
+        add_box(bm_fr, 0.0075, cy_bar, 0.045, 0.385, 0.042, 0.056)
+    # Raised twin steel motor mounting slide rails supporting motor_feet flush at Z = 0.102m!
+    for my_r in (-0.54, -0.39):
+        add_box(bm_fr, -0.040, my_r, 0.089, 0.30, 0.048, 0.026)
+
+    # 3. 4 Open L-Angle Structural Steel Pedestal Legs (Z = 0.076 .. 0.597m) directly under top bedplate!
+    leg_specs = [
+        (-0.165, 0.165,  1.0,  1.0),
+        ( 0.185, 0.165, -1.0,  1.0),
+        (-0.165, 0.555,  1.0, -1.0),
+        ( 0.185, 0.555, -1.0, -1.0),
+    ]
+    for lx, ly, dx, dy in leg_specs:
+        add_l_angle_leg(bm_fr, lx, ly, 0.076, 0.597, dx, dy, leg_w=0.044, th=0.0065)
+        # Welded triangular steel corner gusset plates at top & bottom of every leg!
+        add_box(bm_fr, lx + dx * 0.032, ly + dy * 0.006, 0.555, 0.062, 0.008, 0.072)
+        add_box(bm_fr, lx + dx * 0.032, ly + dy * 0.006, 0.112, 0.062, 0.008, 0.064)
+
+    # 4. Mid-Height Horizontal L-Angle Cross-Braces + Diagonal Shear Braces on Left & Right Sides (authentic factory stand!)
+    for z_br in (0.28, 0.45):
+        add_box(bm_fr,  0.010, 0.168, z_br, 0.350, 0.012, 0.034)
+        add_box(bm_fr,  0.010, 0.552, z_br, 0.350, 0.012, 0.034)
+        add_box(bm_fr, -0.162, 0.360, z_br, 0.012, 0.388, 0.034)
+        add_box(bm_fr,  0.182, 0.360, z_br, 0.012, 0.388, 0.034)
+
+    # Diagonal welded angle-iron shear struts on front & back pedestal faces
+    for y_diag in (0.172, 0.548):
+        p0, p1 = Vector((-0.155, y_diag, 0.10)), Vector((0.175, y_diag, 0.56))
+        d_vec = p1 - p0
+        q_d = Vector((1, 0, 0)).rotation_difference(d_vec.normalized()).to_matrix().to_4x4()
+        bmesh.ops.create_cube(bm_fr, size=1.0, matrix=Matrix.Translation((p0 + p1) * 0.5) @ q_d @ Matrix.Diagonal((d_vec.length, 0.010, 0.024, 1.0)))
+
+    # 5. Heavy Machined Top Bedplate (Z = 0.597 .. 0.625m) supporting extruder_barrel & bearing_neck flush!
+    add_box(bm_fr, 0.012, 0.360, 0.611, 0.40, 0.43, 0.028)
+    # Cast-iron barrel saddle cradle blocks locking extruder_barrel solidly onto top bedplate
+    for x_cr in (-0.09, 0.12):
+        add_box(bm_fr, x_cr, 0.360, 0.635, 0.048, 0.19, 0.034)
+
+    bmesh.ops.bevel(bm_fr, geom=list(bm_fr.edges), offset=0.002, segments=1, affect='EDGES', clamp_overlap=True)
+    frame_obj = make_mesh_obj("Extruder_Industrial_SteelFrame", bm_fr, mat=mat_frame_steel, col_name=col_fr, smooth=False)
+    setup_smooth_by_angle(frame_obj, 35.0)
+
+    # 6. Anti-Vibration Black Rubber Floor Pads grounded flush at Z = 0.000 .. 0.014m under skid corners!
+    bm_ft = bmesh.new()
+    for fx in (-0.17, 0.185):
+        for fy in (-0.56, 0.02, 0.54):
+            bmesh.ops.create_cube(bm_ft, size=1.0, matrix=Matrix.Translation((fx, fy, 0.007)) @ Matrix.Diagonal((0.068, 0.075, 0.014, 1.0)))
+    bmesh.ops.bevel(bm_ft, geom=list(bm_ft.edges), offset=0.003, segments=1, affect='EDGES', clamp_overlap=True)
+    make_mesh_obj("Extruder_RubberFeet", bm_ft, mat=mat_rubber_foot, col_name=col_fr, smooth=True)
+
+    # 7. Real Machined Hex Flange Bolts & Motor Tensioner Screws across top bedplate & motor slide rails!
+    bm_bt = bmesh.new()
+    bolt_pts = [
+        (-0.14, 0.21, 0.631), (0.16, 0.21, 0.631), (-0.14, 0.51, 0.631), (0.16, 0.51, 0.631),
+        (-0.09, 0.28, 0.656), (-0.09, 0.44, 0.656), (0.12, 0.28, 0.656), (0.12, 0.44, 0.656),
+        (-0.13, -0.54, 0.130), (0.05, -0.54, 0.130), (-0.13, -0.39, 0.130), (0.05, -0.39, 0.130),
+    ]
+    for bx, by, bz in bolt_pts:
+        bmesh.ops.create_cone(bm_bt, cap_ends=True, segments=6, radius1=0.011, radius2=0.011, depth=0.012,
+                              matrix=Matrix.Translation((bx, by, bz)))
+    make_mesh_obj("Extruder_Frame_HexBolts", bm_bt, mat=mat_steel, col_name=col_fr, smooth=False)
 
     # Engraved aluminum motor spec plate
     mat_plate = bpy.data.materials.new("MAT_MotorNameplate")
@@ -1999,7 +2108,7 @@ def import_and_upgrade_extruder():
         mat_plate.node_tree.links.new(tx.outputs["Color"], bs_p.inputs["Base Color"])
 
     for o in bpy.data.objects:
-        if o.type != 'MESH':
+        if o.type != 'MESH' or o.name in ("Extruder_Industrial_SteelFrame", "Extruder_RubberFeet", "Extruder_Frame_HexBolts"):
             continue
         setup_smooth_by_angle(o, 35.0)
         nm = o.name.lower()
@@ -2013,15 +2122,15 @@ def import_and_upgrade_extruder():
         elif "flywheel_rim" in nm or "flywheel_web" in nm or "flywheelred" in om:
             tm = mat_red
         elif "hopper" in nm or "cutter_bracket" in nm or "hoppergreen" in om:
-            tm = mat_green
+            tm = mat_hopper_ss  # Authentic Brushed Stainless Steel Hopper matching real video v2_2.jpg!
         elif "motor_body" in nm or "motor_fan" in nm or "motor_fin" in nm or "motor_feet" in nm or "terminal_box" in nm or "motorgrey" in om:
             tm = mat_motor
-        elif "castiron" in om or "foot_pad" in nm or "flywheel_hub" in nm or "rear_grille" in nm:
+        elif "castiron" in om or "flywheel_hub" in nm or "rear_grille" in nm:
             tm = mat_iron
         elif "steel" in om or "bolt" in nm or "shaft" in nm or "pulley" in nm or "rod" in nm or "auger" in nm or "eyebolt" in nm:
             tm = mat_steel
         else:
-            tm = mat_blue
+            tm = mat_barrel_iron
         o.data.materials.clear()
         o.data.materials.append(tm)
 
@@ -2225,7 +2334,7 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         bp.keyframe_insert("scale", frame=f_snap - 1)
         bp.keyframe_insert("location", frame=f_snap - 1)
 
-        # Frame f_snap (32): exact break right between closed Black & Orange gloves!
+        # Frame f_snap (32): exact pinch seam right between Black & Orange gloves (matching v2_0.jpg!)
         bp.scale = (1.0, 1.0, 1.0)
         bp.location = p_detach
         bp.rotation_euler = (0.0, 0.0, 0.0)
@@ -2233,17 +2342,22 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         bp.keyframe_insert("location", frame=f_snap)
         bp.keyframe_insert("rotation_euler", frame=f_snap)
 
-        # Frame f_snap + 4 (36): crisp downward wrist snap (LOCKED inside closed Orange Glove!)
-        p_tilt = Vector((1.22, 0.24, 0.57))
-        r_tilt = Euler((0.0, math.radians(14), math.radians(-12)))
-        bp.location = p_tilt
-        bp.rotation_euler = r_tilt
+        # Frame f_snap + 2 (34): REAL-VIDEO HORIZONTAL SIDEWAYS V-FOLD SNAP (v2_0.jpg)!
+        # Front 40cm pipe folds sharply SIDEWAYS toward -Y (camera/tub side) right against Black-Gloved fulcrum!
+        bp.location = p_detach + Vector((0.02, -0.02, -0.005))
+        bp.rotation_euler = Euler((0.0, math.radians(3), math.radians(-58)))
+        bp.keyframe_insert("location", frame=f_snap + 2)
+        bp.keyframe_insert("rotation_euler", frame=f_snap + 2)
+
+        # Frame f_snap + 4 (36): Crisp completed horizontal fold-snap (~95 deg sideways hairpin -> clean break!)
+        bp.location = p_detach + Vector((0.04, -0.06, -0.025))
+        bp.rotation_euler = Euler((0.0, math.radians(5), math.radians(-92)))
         bp.keyframe_insert("location", frame=f_snap + 4)
         bp.keyframe_insert("rotation_euler", frame=f_snap + 4)
 
-        # Frame f_snap + 8 (40): hand carries snapped piece horizontally directly over center of dark-blue baata tub!
-        p_carry = Vector((BLUE_TUB_POS.x - snap_len * 0.5, BLUE_TUB_POS.y + snap_dys[c], 0.30))
-        r_carry = Euler((0.0, math.radians(4), math.radians(-4)))
+        # Frame f_snap + 8 (40): Orange-gloved left hand carries broken piece horizontally down over center of dark-blue tub (v2_1.jpg)!
+        p_carry = Vector((BLUE_TUB_POS.x - snap_len * 0.5, BLUE_TUB_POS.y + snap_dys[c], 0.28))
+        r_carry = Euler((0.0, math.radians(2), math.radians(-8)))
         bp.location = p_carry
         bp.rotation_euler = r_carry
         bp.keyframe_insert("location", frame=f_snap + 8)
@@ -2529,16 +2643,18 @@ def build_chair_and_real_operator():
     mat_collar_trim = make_pbr_simple("MAT_KurtaBlueTrim", (0.14, 0.48, 0.72), 0.78, 0.92, sheen=0.22)
     mat_pants = mat_kurta  # Matching printed salwar set (exact match to 11.32.50 AM & 11.33.47 AM!)
     mat_dupatta = mat_collar_trim
-    # Textured Nitrile/Rubber Orange (Left) & Black Knit (Right) Industrial Heat Gloves!
-    mat_orange_glove = make_pbr_simple("MAT_Glove_Orange", (0.90, 0.28, 0.03), 0.34, 0.52, coat=0.24, bump_str=0.08, n_scale=140.0)
-    mat_black_glove = make_pbr_simple("MAT_Glove_Black", (0.04, 0.042, 0.048), 0.58, 0.78, sheen=0.15, bump_str=0.12, n_scale=130.0)
+    # REAL 3D PHYSICAL GLOVE MATERIALS (matching v1_0.jpg, v2_0.jpg, v2_1.jpg!):
+    # 1. Left Hand: Thick Satin-Glossy Safety-Orange Rubber Household Glove with diamond grip texture & subtle SSS!
+    mat_orange_glove = make_pbr_simple("MAT_Glove_OrangeRubber", (0.94, 0.25, 0.02), 0.24, 0.42, sss=0.14, coat=0.48, bump_str=0.14, n_scale=220.0)
+    attach_fresnel_rim_and_noise(mat_orange_glove, rim_tint=(1.0, 0.62, 0.28), rim_strength=0.18, rim_ior=1.46, noise_scale=85.0, rough_mod=0.06)
+    # 2. Right Hand: Textured Black Ribbed-Knit + Nitrile-Dipped Work Glove!
+    mat_black_glove = make_pbr_fabric_ph("MAT_Glove_BlackKnit", "cotton_jersey", tint_srgb=(0.08, 0.085, 0.095), scale=5.5, rmin=0.42, rmax=0.72, nor_str=0.95, sheen=0.22)
 
     body.data.materials.clear()
     for m in (mat_skin, mat_kurta, mat_pants, mat_orange_glove, mat_black_glove, mat_lips, mat_dupatta):
         body.data.materials.append(m)
 
-    # Clean smooth garment boundaries based on exact morphed joint positions!
-    wrist_x_cut = abs(p_l_hand.x) - 0.042
+    # Keep REAL SKIN on hands underneath — real 3D physical glove shell meshes are worn OVER the hands below!
     sleeve_x_cut = abs(p_l_el.x) + 0.028
     neck_z_cut = p_neck.z - 0.022
     hem_z_cut = p_pelvis.z - 0.205
@@ -2546,21 +2662,16 @@ def build_chair_and_real_operator():
 
     for poly in body.data.polygons:
         c = poly.center
-        # Subtle warm natural lip tone right on mouth polygons
         if (c - p_mouth).length < 0.026 and c.y < p_mouth.y - 0.045:
             poly.material_index = 5
-        elif c.x > wrist_x_cut and c.z > 0.78:
-            poly.material_index = 3  # Left Orange Heat Glove (+X -> -Y camera side!)
-        elif c.x < -wrist_x_cut and c.z > 0.78:
-            poly.material_index = 4  # Right Black Heat Glove (-X -> +Y machine side!)
         elif c.z < ankle_z_cut:
-            poly.material_index = 0  # Bare ankles/feet (slippers added below!)
+            poly.material_index = 0
         elif c.z < hem_z_cut:
-            poly.material_index = 2  # Dark Salwar Trousers
+            poly.material_index = 2
         elif c.z < neck_z_cut and abs(c.x) < sleeve_x_cut:
-            poly.material_index = 1  # Deep Peacock-Teal Nepali Kurta tunic & 3/4 sleeves (clean border, ZERO zigzag!)
+            poly.material_index = 1
         else:
-            poly.material_index = 0  # Skin (face, neck, forearms)
+            poly.material_index = 0
 
     # Build FULL 52-BONE ANATOMICAL ARMATURE including ALL 10 ARTICULATED FINGERS (30 finger bones)!
     arm_data = bpy.data.armatures.new("ARM_Operator_Human")
@@ -2669,30 +2780,61 @@ def build_chair_and_real_operator():
     tika_obj = make_mesh_obj("Operator_RedTika", bm_tk, mat=mat_tika, col_name=col, smooth=True)
     parent_to_bone(tika_obj, "Head")
 
-    # Clean Rolled Elastic Glove Wrist Cuffs (smooth torus bands — ZERO jagged shell edges!)
-    for s, tag, gmat in (("L", "l", mat_orange_glove), ("R", "r", mat_black_glove)):
-        p_el = jpt(f"joint-{tag}-elbow")
-        p_ha = jpt(f"joint-{tag}-hand")
-        axis = (p_ha - p_el).normalized()
-        c_pos = p_ha - axis * 0.042
-        bm_cf = bmesh.new()
-        segs_c, rings_c = 20, 8
-        q_rot = Vector((0, 0, 1)).rotation_difference(axis).to_matrix().to_4x4()
-        for ri in range(rings_c):
-            u = ri / (rings_c - 1)
-            z = (u - 0.5) * 0.022
-            rad = 0.032 + 0.004 * math.sin(u * math.pi)
-            for si in range(segs_c):
-                a = si * math.tau / segs_c
-                bm_cf.verts.new(c_pos + (q_rot @ Vector((rad * math.cos(a), rad * math.sin(a), z))))
-        bm_cf.verts.ensure_lookup_table()
-        for ri in range(rings_c - 1):
-            for si in range(segs_c):
-                sn = (si + 1) % segs_c
-                bm_cf.faces.new((bm_cf.verts[ri * segs_c + si], bm_cf.verts[ri * segs_c + sn],
-                                 bm_cf.verts[(ri + 1) * segs_c + sn], bm_cf.verts[(ri + 1) * segs_c + si]))
-        cuff = make_mesh_obj(f"Glove_Cuff_{s}", bm_cf, mat=gmat, col_name=col, smooth=True)
-        parent_to_bone(cuff, f"ForeArm.{s}")
+    # TRUE 3D PHYSICAL GLOVE SHELL MESHES WITH REAL THICKNESS, WRIST FOLDS, & FLARED GAUNTLET CUFF (matching v1_0/v2_0/v2_1!)
+    def build_3d_glove_from_body(body_obj, rig_obj, name, side_sign, x_wrist_joint, cuff_len, gmat, flared_rubber=True):
+        """Extracts hand + lower-forearm geometry into a real 3D thickened glove shell inheriting exact 52-bone weights!"""
+        gl_obj = body_obj.copy()
+        gl_obj.data = body_obj.data.copy()
+        gl_obj.name = name
+        link_col(gl_obj, col)
+        gl_obj.modifiers.clear()
+
+        x_cut = abs(x_wrist_joint) - cuff_len
+        bm_g = bmesh.new()
+        bm_g.from_mesh(gl_obj.data)
+        bm_g.normal_update()
+        # Keep ONLY vertices belonging to this hand + gauntlet cuff!
+        del_vs = [v for v in bm_g.verts if not (v.co.x * side_sign > x_cut and v.co.z > 0.78)]
+        bmesh.ops.delete(bm_g, geom=del_vs, context='VERTS')
+        bm_g.normal_update()
+
+        # Sculpt realistic glove volume, wrist fabric/rubber creases, and wide flared rubber gauntlet cuff!
+        for v in bm_g.verts:
+            dist_from_cuff = (v.co.x * side_sign) - x_cut  # 0 at cuff rim -> ~0.22 at fingertips
+            if dist_from_cuff < 0.032:
+                # Open cuff edge: wide flared rubber gauntlet (v2_1.jpg) vs snug ribbed knit wrist cuff (v1_0.jpg)!
+                u_cuff = 1.0 - (dist_from_cuff / 0.032)
+                flare = (0.0115 * (u_cuff ** 1.4)) if flared_rubber else (0.0042 + 0.0018 * math.sin(dist_from_cuff * 280.0))
+                off = 0.0032 + flare
+            elif dist_from_cuff < 0.085:
+                # Wrist & palm area: loose comfortable glove creases + folds!
+                wrinkle = 0.0016 * math.sin(dist_from_cuff * 160.0 + v.co.z * 65.0)
+                off = (0.0036 if flared_rubber else 0.0028) + wrinkle
+            else:
+                # Articulated fingers: clean fitted glove thickness (zero inter-finger self-intersection!)
+                off = 0.0019 if flared_rubber else 0.0021
+            v.co += v.normal * off
+
+        bm_g.to_mesh(gl_obj.data)
+        bm_g.free()
+        gl_obj.data.materials.clear()
+        gl_obj.data.materials.append(gmat)
+        shade_smooth(gl_obj)
+
+        # Bind with EXACT copied 52-bone armature weights + real wall thickness Solidify + Subsurf!
+        am = gl_obj.modifiers.new("Armature", 'ARMATURE')
+        am.object = rig_obj
+        sol = gl_obj.modifiers.new("GloveThickness", 'SOLIDIFY')
+        sol.thickness = 0.0022 if flared_rubber else 0.0025
+        sol.offset = 1.0
+        sub_g = gl_obj.modifiers.new("Subsurf", 'SUBSURF')
+        sub_g.levels = 1
+        sub_g.render_levels = 1
+        gl_obj.parent = rig_obj
+        return gl_obj
+
+    build_3d_glove_from_body(body, rig, "Operator_Glove_Orange_L",  1.0, p_l_hand.x, 0.072, mat_orange_glove, flared_rubber=True)
+    build_3d_glove_from_body(body, rig, "Operator_Glove_Black_R",  -1.0, p_r_hand.x, 0.056, mat_black_glove,  flared_rubber=False)
 
     # Authentic Nepali Rubber Flip-Flop Slippers (Chappal) parented cleanly to Foot.L / Foot.R!
     mat_chappal = make_pbr_simple("MAT_Chappal", (0.14, 0.24, 0.42), 0.52, 0.72, bump_str=0.06)
@@ -2949,27 +3091,29 @@ def build_chair_and_real_operator():
     # Keyframe IK Hands driven by REAL TRACKER GEOMETRY (elbows resting at ~100-110 deg right across her lap!)
     for c in range(NUM_CYCLES):
         f0 = c * CYCLE_FRAMES + 1
-        # Right hand (Black Glove) braces incoming pipe at X=1.34..1.38 (relaxed ~110 deg elbow bend, matching tracker!)
+        # RIGHT HAND (Black Knit Work Glove): braces incoming pipe right at break fulcrum (X=1.32, Y=0.37, matching v2_0.jpg!)
         for fr, pos in (
-            (f0,      (1.42, 0.40, 0.66)),
-            (f0 + 20, (1.37, 0.37, 0.64)),
-            (f0 + 31, (1.35, 0.37, 0.64)),
-            (f0 + 35, (1.34, 0.38, 0.655)),
-            (f0 + 40, (1.38, 0.39, 0.66)),
-            (f0 + 47, (1.42, 0.40, 0.66)),
+            (f0,      (1.40, 0.38, 0.65)),
+            (f0 + 20, (1.35, 0.37, 0.64)),
+            (f0 + 31, (1.33, 0.37, 0.64)),
+            (f0 + 33, (1.32, 0.38, 0.645)),   # Steady thumb fulcrum during sideways V-fold snap!
+            (f0 + 35, (1.32, 0.39, 0.65)),
+            (f0 + 40, (1.36, 0.39, 0.655)),
+            (f0 + 47, (1.40, 0.38, 0.65)),
         ):
             ik_r.location = Vector(pos)
             ik_r.keyframe_insert("location", frame=fr)
 
-        # Left hand (Orange Glove) LOCKED onto Snapped_Dhungro right across her lap (X=1.55 -> relaxed ~100 deg elbow bend!)
+        # LEFT HAND (3D Orange Rubber Glove): grips front pipe -> FOLDS SIDEWAYS in horizontal V-snap (v2_0.jpg) -> LOWERS into blue tub (v2_1.jpg)!
         for fr, pos in (
-            (f0,      (1.56, 0.33, 0.66)),
+            (f0,      (1.56, 0.34, 0.65)),
             (f0 + 20, (1.54, 0.35, 0.64)),
-            (f0 + 31, (1.54, 0.35, 0.635)),   # Closed around pipe right at snap moment!
-            (f0 + 35, (1.52, 0.27, 0.51)),    # Snapped downward with pipe locked inside fingers!
-            (f0 + 39, (1.47, 0.20, 0.34)),    # Carrying snapped pipe right over dark-blue baata tub!
-            (f0 + 42, (1.50, 0.25, 0.48)),    # Fingers opened -> lifting cleanly back up!
-            (f0 + 47, (1.56, 0.33, 0.66)),
+            (f0 + 31, (1.54, 0.35, 0.635)),   # Pinched tight on front 40cm pipe right before break!
+            (f0 + 33, (1.44, 0.16, 0.62)),    # Mid sideways horizontal V-fold snap (58 deg toward camera/tub — EXACT v2_0.jpg!)
+            (f0 + 35, (1.34, 0.10, 0.59)),    # Completed crisp 92 deg sideways fold-snap!
+            (f0 + 39, (1.36, 0.04, 0.33)),    # Lowering broken horizontal pipe smoothly down over dark-blue tub (v2_1.jpg)!
+            (f0 + 42, (1.46, 0.18, 0.48)),    # Fingers opened -> lifting cleanly back up for next length!
+            (f0 + 47, (1.56, 0.34, 0.65)),
         ):
             ik_l.location = Vector(pos)
             ik_l.keyframe_insert("location", frame=fr)
@@ -3222,6 +3366,38 @@ def build_hopper_feeder_operator(mat_maize):
         sho = make_mesh_obj(f"Feeder_Shoe_{s}", bm_sh, mat=mat_shoes, col_name=col, smooth=True)
         parent_to_bone(sho, f"Foot.{s}")
 
+    # TRUE 3D Black Knit Work Glove on Seated Feeder's Right Scooping Hand (matching real man in v1_2.jpg & v2_2.jpg!)
+    mat_fglove = bpy.data.materials.get("MAT_Glove_BlackKnit") or make_pbr_fabric_ph("MAT_Glove_BlackKnit2", "cotton_jersey", tint_srgb=(0.09, 0.095, 0.105), scale=5.5, rmin=0.45, rmax=0.75, nor_str=0.95)
+    f_gl = body.copy()
+    f_gl.data = body.data.copy()
+    f_gl.name = "Feeder_Glove_Black_R"
+    link_col(f_gl, col)
+    f_gl.modifiers.clear()
+    x_fcut = abs(jpt("joint-r-hand").x) - 0.055
+    bm_fg = bmesh.new()
+    bm_fg.from_mesh(f_gl.data)
+    bm_fg.normal_update()
+    bmesh.ops.delete(bm_fg, geom=[v for v in bm_fg.verts if not (v.co.x < -x_fcut and v.co.z > 0.78)], context='VERTS')
+    bm_fg.normal_update()
+    for v in bm_fg.verts:
+        d_c = (-v.co.x) - x_fcut
+        off = (0.0055 if d_c < 0.03 else 0.0024)
+        v.co += v.normal * off
+    bm_fg.to_mesh(f_gl.data)
+    bm_fg.free()
+    f_gl.data.materials.clear()
+    f_gl.data.materials.append(mat_fglove)
+    shade_smooth(f_gl)
+    am_fg = f_gl.modifiers.new("Armature", 'ARMATURE')
+    am_fg.object = rig
+    sol_fg = f_gl.modifiers.new("GloveThickness", 'SOLIDIFY')
+    sol_fg.thickness = 0.0024
+    sol_fg.offset = 1.0
+    sub_fg = f_gl.modifiers.new("Subsurf", 'SUBSURF')
+    sub_fg.levels = 1
+    sub_fg.render_levels = 1
+    f_gl.parent = rig
+
     # Place matching Poly Haven Plastic Monobloc Armchair (`Chair_Monobloc_Feeder`) in clear 3/4 side view facing hopper!
     feeder_yaw = math.radians(54.0)
     src_chair = bpy.data.objects.get("Chair_Monobloc_Real")
@@ -3446,24 +3622,50 @@ def setup_blender_guru_lighting_and_camera():
             pass
     scene.view_settings.exposure = 0.16
 
-    # Bright outdoor sky/HDRI seen through the real workshop window!
-    world = bpy.data.worlds.new("NepaliMorningSky")
+    # TRUE HDRI IMAGE-BASED LIGHTING (IBL) RIG (`sunflowers_puresky_1k.exr` + Light Path Split + Cycles Window Portal!)
+    world = bpy.data.worlds.new("NepaliMorningSky_IBL")
     scene.world = world
     world.use_nodes = True
     nt = world.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
-    bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = 1.25
-    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mix_sh = nt.nodes.new("ShaderNodeMixShader")
+    bg_ibl = nt.nodes.new("ShaderNodeBackground")
+    bg_cam = nt.nodes.new("ShaderNodeBackground")
+    bg_ibl.inputs["Strength"].default_value = 3.60  # Rich full-dynamic-range HDRI lighting & metallic/glass reflections!
+    bg_cam.inputs["Strength"].default_value = 1.55  # Natural crisp outdoor sky exposure seen through window!
+    nt.links.new(lp.outputs["Is Camera Ray"], mix_sh.inputs["Fac"])
+    nt.links.new(bg_ibl.outputs["Background"], mix_sh.inputs[1])
+    nt.links.new(bg_cam.outputs["Background"], mix_sh.inputs[2])
+    nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
+
     if os.path.exists(HDRI_PATH):
         tc = nt.nodes.new("ShaderNodeTexCoord")
+        mp_hd = nt.nodes.new("ShaderNodeMapping")
+        # Align HDRI morning sun disk cleanly toward the workshop window direction!
+        mp_hd.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(-115.0))
+        nt.links.new(tc.outputs["Generated"], mp_hd.inputs["Vector"])
         env = nt.nodes.new("ShaderNodeTexEnvironment")
         env.image = bpy.data.images.load(HDRI_PATH, check_existing=True)
-        nt.links.new(tc.outputs["Generated"], env.inputs["Vector"])
-        nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+        nt.links.new(mp_hd.outputs["Vector"], env.inputs["Vector"])
+        nt.links.new(env.outputs["Color"], bg_ibl.inputs["Color"])
+        nt.links.new(env.outputs["Color"], bg_cam.inputs["Color"])
     else:
-        bg.inputs["Color"].default_value = (0.72, 0.84, 0.98, 1.0)
+        bg_ibl.inputs["Color"].default_value = (0.72, 0.84, 0.98, 1.0)
+        bg_cam.inputs["Color"].default_value = (0.72, 0.84, 0.98, 1.0)
+
+    # Real Cycles HDRI Window Light Portal (guides Cycles HDRI IBL sampling cleanly through the window with zero noise!)
+    ld_pt = bpy.data.lights.new("LGT_IBL_WindowPortal", 'AREA')
+    ld_pt.shape = 'RECTANGLE'
+    ld_pt.size = 1.24
+    ld_pt.size_y = 1.40
+    if hasattr(ld_pt, "cycles") and hasattr(ld_pt.cycles, "is_portal"):
+        ld_pt.cycles.is_portal = True
+    pt_ob = bpy.data.objects.new("LGT_IBL_WindowPortal", ld_pt)
+    link_col(pt_ob, "Lights")
+    pt_ob.location = Vector((0.84, ROOM_Y1 + 0.04, 1.56))
+    pt_ob.rotation_euler = (Vector((0.84, 0.0, 1.56)) - pt_ob.location).to_track_quat('-Z', 'Y').to_euler()
 
     def add_area(name, loc, tgt, energy, sx, sy, kelvin=5600, spread=95):
         ld = bpy.data.lights.new(name, 'AREA')
@@ -3551,12 +3753,12 @@ def setup_blender_guru_lighting_and_camera():
     cs_ob.location = Vector((0.92, 0.96, 0.42))
     cs_ob.rotation_euler = (Vector((0.96, 0.64, 0.02)) - cs_ob.location).to_track_quat('-Z', 'Y').to_euler()
 
-    # 2. Bright Natural Cool-Daylight Window Portal Light (illuminates painted white walls & wood floor!)
-    add_area("LGT_WindowSky", (0.84, ROOM_Y1 - 0.06, 1.56), (0.95, 0.05, 0.55), 110.0, 1.18, 1.32, kelvin=6100, spread=85)
-    # 3. Soft Daylight Room Bounce inside 13ft x 15ft room (front wall bounce, keeps extruder metallic paint gleaming!)
-    add_area("LGT_DoorDaylight", (-0.55, ROOM_Y0 + 0.35, 1.65), (0.70, 0.35, 0.85), 68.0, 1.30, 1.60, kelvin=5600, spread=95)
-    # 4. Overhead Workshop LED Tube Practical Fill under 10ft Ceiling
-    add_area("LGT_RoofBounce", (0.84, 0.45, ROOM_HGT_Z - 0.28), (0.84, 0.25, 0.65), 34.0, 1.20, 0.14, kelvin=4600, spread=115)
+    # 2. Gentle Sky-Matched Window Bounce supplementing true HDRI IBL Portal!
+    add_area("LGT_WindowSky", (0.84, ROOM_Y1 - 0.06, 1.56), (0.95, 0.05, 0.55), 55.0, 1.18, 1.32, kelvin=6200, spread=90)
+    # 3. Soft Daylight Room Bounce inside 13ft x 15ft room (front wall bounce, keeps extruder metallic steel gleaming!)
+    add_area("LGT_DoorDaylight", (-0.55, ROOM_Y0 + 0.35, 1.65), (0.70, 0.35, 0.85), 52.0, 1.30, 1.60, kelvin=5600, spread=95)
+    # 4. Warm Practical Fill directly beneath the visible Upper Back-Wall LED Tube Light!
+    add_area("LGT_RoofBounce", (0.84, ROOM_Y1 - 0.14, 2.34), (0.84, 0.25, 0.72), 48.0, 1.22, 0.10, kelvin=4700, spread=110)
 
     # 5. VOLUMETRIC FOG DOMAIN (Height-Layered Atmospheric Workshop Fog + 3D Procedural Noise Wisps!)
     mat_vol = bpy.data.materials.new("MAT_VolumetricFog")
@@ -3665,9 +3867,9 @@ def setup_blender_guru_lighting_and_camera():
         else:
             beauty_in = rl.outputs["Image"]
 
-        # 1. Emissive Bloom (Fog Glow tuned strictly above diffuse sky/window so LEDs & metal highlights bloom crisply while outdoor trees stay vivid!)
+        # 1. Crisp Cinematic Emissive + Bloom (Fog Glow tuned for LED batten tube, starter pilot lamps, digital meters & metallic glints!)
         gl = tree.nodes.new("CompositorNodeGlare")
-        for nm, val in (("Type", "Fog Glow"), ("Quality", "High"), ("Threshold", 2.60), ("Smoothness", 0.22), ("Strength", 0.24), ("Size", 0.58)):
+        for nm, val in (("Type", "Fog Glow"), ("Quality", "High"), ("Threshold", 1.85), ("Smoothness", 0.28), ("Strength", 0.42), ("Size", 0.72)):
             if nm in gl.inputs:
                 try:
                     gl.inputs[nm].default_value = val
