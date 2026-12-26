@@ -75,8 +75,8 @@ NOZZLE_EXIT = Vector((0.400, 0.360, 0.6925))
 CHAIR_POS = Vector((NOZZLE_EXIT.x + 1.50, NOZZLE_EXIT.y, 0.0))  # (1.90, 0.36, 0.0)
 BLUE_TUB_POS = Vector((1.24, -0.02, 0.0))    # Large round dark-blue baata tub (r_bot=0.25, r_top=0.31) clear of knees/feet!
 ORANGE_TUB_POS = Vector((0.88, 0.46, 0.0))   # Medium round ORANGE tub under mid-pipe (exact prop from BOTH videos!)
-MAIZE_TUB_POS = Vector((-0.66, 0.84, 0.36))  # Large blue tub of raw crushed maize on wooden workshop stool beside standing feeder!
-FEEDER_POS = Vector((-0.24, 0.90, 0.0))      # Second operator standing behind hopper pouring raw maize into machine!
+MAIZE_TUB_POS = Vector((-0.80, 0.42, 0.24))  # Large blue tub of raw crushed maize on low wooden stool beside seated feeder's right knee!
+FEEDER_POS = Vector((-0.52, 0.92, 0.0))      # Second operator SEATED on monobloc chair in clear 3/4 view beside hopper pouring raw maize!
 SCRAP_TUB_POS = Vector((0.52, 0.36, 0.0))    # Small green tub directly under nozzle
 
 # Exact interior workshop room dimensions: 13 ft (breadth Y) x 15 ft (length X) x 10 ft (height Z)
@@ -1721,18 +1721,18 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     # 4c. Small Round Green Scrap Tub directly under extruder die nozzle!
     build_round_plastic_tub("Nozzle_ScrapTub_Green", SCRAP_TUB_POS, 0.13, 0.18, 0.14, mat_green_tub, col)
 
-    # 4d. Sturdy Wooden Workshop Stool (Z=0.000..0.360m) + Large Round Blue Maize Tub resting flush on top!
+    # 4d. Low Sturdy Wooden Workshop Stool (Z=0.000..0.240m) + Large Round Blue Maize Tub resting flush on top beside seated feeder!
     bm_stl = bmesh.new()
-    # Thick wooden tabletop slab (Z=0.330..0.360m)
-    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 0.345)) @ Matrix.Diagonal((0.46, 0.46, 0.030, 1.0)))
+    # Thick wooden tabletop slab (Z=0.212..0.240m)
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 0.226)) @ Matrix.Diagonal((0.44, 0.44, 0.028, 1.0)))
     # 4 sturdy square wooden legs grounded flush at Z=0.000m + cross stretchers
-    for lx in (-0.18, 0.18):
-        for ly in (-0.18, 0.18):
-            bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((lx, ly, 0.165)) @ Matrix.Diagonal((0.042, 0.042, 0.330, 1.0)))
-    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0, -0.18, 0.10)) @ Matrix.Diagonal((0.36, 0.028, 0.032, 1.0)))
-    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0,  0.18, 0.10)) @ Matrix.Diagonal((0.36, 0.028, 0.032, 1.0)))
-    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((-0.18, 0.0, 0.10)) @ Matrix.Diagonal((0.028, 0.36, 0.032, 1.0)))
-    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation(( 0.18, 0.0, 0.10)) @ Matrix.Diagonal((0.028, 0.36, 0.032, 1.0)))
+    for lx in (-0.17, 0.17):
+        for ly in (-0.17, 0.17):
+            bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((lx, ly, 0.106)) @ Matrix.Diagonal((0.040, 0.040, 0.212, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0, -0.17, 0.07)) @ Matrix.Diagonal((0.34, 0.026, 0.030, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0,  0.17, 0.07)) @ Matrix.Diagonal((0.34, 0.026, 0.030, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((-0.17, 0.0, 0.07)) @ Matrix.Diagonal((0.026, 0.34, 0.030, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation(( 0.17, 0.0, 0.07)) @ Matrix.Diagonal((0.026, 0.34, 0.030, 1.0)))
     bmesh.ops.bevel(bm_stl, geom=list(bm_stl.edges), offset=0.003, segments=1, affect='EDGES', clamp_overlap=True)
     stool_obj = make_mesh_obj("Maize_Tub_WoodStool", bm_stl, mat=mat_wood_floor, col_name=col, smooth=False)
     stool_obj.location = Vector((MAIZE_TUB_POS.x, MAIZE_TUB_POS.y, 0.0))
@@ -1747,8 +1747,8 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     mz_fill = make_mesh_obj("Maize_Tub_Fill", bm_mz, mat=mat_maize, col_name=col, smooth=True)
     mz_fill.location = MAIZE_TUB_POS
 
-    # 5. Digital Platform Weighing Scale (kanta) offset neatly to the right of standing feeder operator!
-    sc_pos = Vector((0.34, 1.04, 0.0))
+    # 5. Digital Platform Weighing Scale (kanta) offset neatly clear to the right of seated feeder chair!
+    sc_pos = Vector((0.48, 1.04, 0.0))
     bm_sc = bmesh.new()
     bmesh.ops.create_cube(bm_sc, size=1.0)
     bmesh.ops.scale(bm_sc, vec=(0.34, 0.34, 0.075), verts=bm_sc.verts)
@@ -3222,9 +3222,19 @@ def build_hopper_feeder_operator(mat_maize):
         sho = make_mesh_obj(f"Feeder_Shoe_{s}", bm_sh, mat=mat_shoes, col_name=col, smooth=True)
         parent_to_bone(sho, f"Foot.{s}")
 
-    # Place standing feeder cleanly at FEEDER_POS facing ~24 deg toward hopper & camera (3/4 front hero readability!)
-    rig.location = FEEDER_POS.copy()
-    rig.rotation_euler = (0.0, 0.0, math.radians(24.0))
+    # Place matching Poly Haven Plastic Monobloc Armchair (`Chair_Monobloc_Feeder`) in clear 3/4 side view facing hopper!
+    feeder_yaw = math.radians(54.0)
+    src_chair = bpy.data.objects.get("Chair_Monobloc_Real")
+    if src_chair is not None:
+        ch_feed = bpy.data.objects.new("Chair_Monobloc_Feeder", src_chair.data)
+        ch_feed.location = FEEDER_POS.copy()
+        ch_feed.rotation_euler = (0.0, 0.0, feeder_yaw)
+        link_col(ch_feed, col)
+
+    # Seat feeder squarely inside Chair_Monobloc_Feeder (slightly forward of backrest along chair facing direction!)
+    fwd_v = Vector((math.sin(feeder_yaw), -math.cos(feeder_yaw), 0.0))
+    rig.location = FEEDER_POS + fwd_v * 0.04
+    rig.rotation_euler = (0.0, 0.0, feeder_yaw)
     bpy.context.view_layer.update()
 
     # Build Realistic Galvanized Steel Grain Scoop / Mug + Golden Maize Fill LOCKED TO HAND.R (ZERO detachment!)
@@ -3243,29 +3253,25 @@ def build_hopper_feeder_operator(mat_maize):
         for j in range(segs_s):
             jn = (j + 1) % segs_s
             bm_sc.faces.new((sv_rings[i][j], sv_rings[i][jn], sv_rings[i + 1][jn], sv_rings[i + 1][j]))
-    # Ergonomic handle on -X side of mug centered at origin so Hand.R grips handle directly!
     bmesh.ops.create_cube(bm_sc, size=1.0, matrix=Matrix.Translation((-0.088, 0.0, 0.066)) @ Matrix.Diagonal((0.014, 0.018, 0.082, 1.0)))
     bmesh.ops.create_cube(bm_sc, size=1.0, matrix=Matrix.Translation((-0.074, 0.0, 0.100)) @ Matrix.Diagonal((0.032, 0.018, 0.014, 1.0)))
     bmesh.ops.create_cube(bm_sc, size=1.0, matrix=Matrix.Translation((-0.072, 0.0, 0.032)) @ Matrix.Diagonal((0.032, 0.018, 0.014, 1.0)))
-    # Shift scoop geometry so handle center sits right at local (0, 0, 0) where fingers wrap!
     for v in bm_sc.verts:
         v.co += Vector((0.088, 0.0, -0.066))
     scoop_obj = make_mesh_obj("Feeder_Maize_Scoop", bm_sc, mat=mat_scoop, col_name=col, smooth=True)
 
-    # Heaped golden raw maize inside the scoop!
     bm_sm = bmesh.new()
     bmesh.ops.create_icosphere(bm_sm, subdivisions=3, radius=0.058, matrix=Matrix.Translation((0.088, 0.0, 0.032)) @ Matrix.Diagonal((1.0, 1.0, 0.42, 1.0)))
     scoop_maize = make_mesh_obj("Feeder_Scoop_MaizeFill", bm_sm, mat=mat_maize, col_name=col, smooth=True)
     scoop_maize.parent = scoop_obj
 
-    # Attach scoop directly to Hand.R bone in rest space so it NEVER detaches from his hand!
     scoop_obj.parent = rig
     scoop_obj.parent_type = 'BONE'
     scoop_obj.parent_bone = "Hand.R"
     scoop_obj.location = Vector((0.0, -0.015, 0.025))
     scoop_obj.rotation_euler = (math.radians(90), math.radians(15), math.radians(-10))
 
-    # 2-Bone IK Targets & LOW Natural Elbow Poles (elbows drop DOWN beside waist/ribs, NEVER up near ears!)
+    # 2-Bone IK Targets & Low Natural Seated Elbow Poles (elbows drop softly beside ribs!)
     ik_r = bpy.data.objects.new("IK_Feeder_Hand_R", None)
     ik_r.empty_display_type = 'SPHERE'
     ik_r.empty_display_size = 0.025
@@ -3276,13 +3282,12 @@ def build_hopper_feeder_operator(mat_maize):
     ik_l.empty_display_size = 0.025
     link_col(ik_l, col)
 
-    # Place poles LOW and slightly BACK/OUTSIDE his ribs so both elbows hang naturally downward!
     pole_r = bpy.data.objects.new("IK_Feeder_Pole_R", None)
-    pole_r.location = FEEDER_POS + Vector((-0.52, 0.14, 0.72))
+    pole_r.location = FEEDER_POS + Vector((-0.45, -0.35, 0.46))
     link_col(pole_r, col)
 
     pole_l = bpy.data.objects.new("IK_Feeder_Pole_L", None)
-    pole_l.location = FEEDER_POS + Vector((0.52, 0.14, 0.72))
+    pole_l.location = FEEDER_POS + Vector((0.35, 0.45, 0.46))
     link_col(pole_l, col)
 
     bpy.context.view_layer.objects.active = rig
@@ -3291,13 +3296,26 @@ def build_hopper_feeder_operator(mat_maize):
     for b in pb:
         b.rotation_mode = 'XYZ'
 
-    pb["Shoulder.L"].rotation_euler = (math.radians(4), 0, math.radians(-4))
-    pb["Shoulder.R"].rotation_euler = (math.radians(4), 0, math.radians(4))
+    # Seat Pelvis squarely onto real monobloc chair seat (seatZ=0.452m -> seated Pelvis Z=0.505m, grounded feet Z=0.000!)
+    pel_inv = rig.data.bones["Pelvis"].matrix_local.to_3x3().inverted()
+    dz_pel = 0.505 - p_pelvis.z
+    pb["Pelvis"].location = pel_inv @ Vector((0.0, 0.0, dz_pel))
+    pb["Pelvis"].rotation_euler = (math.radians(2), 0, 0)
 
-    # Pole angles calibrated so BOTH elbows point directly toward low ribs poles (zero upward elbow flip!)
+    pb["Shoulder.L"].rotation_euler = (math.radians(3), 0, math.radians(-5))
+    pb["Shoulder.R"].rotation_euler = (math.radians(3), 0, math.radians(5))
+
+    # Relaxed grounded seated legs (knees comfortably apart clearing extruder stand & flywheel, feet flat on wood floor!)
+    for side in ("L", "R"):
+        s_ang = 14 if side == "L" else -14
+        pb[f"Thigh.{side}"].rotation_euler = (math.radians(-85), 0, math.radians(s_ang))
+        pb[f"Shin.{side}"].rotation_euler  = (math.radians(96), 0, 0)
+        pb[f"Foot.{side}"].rotation_euler  = (math.radians(-13), 0, 0)
+
+    # 2-Bone IK on ForeArm.L & ForeArm.R with EXACT seated elbow pole angles (+130 L, -130 R) so elbows hang DOWN!
     for side, tgt, pole, pang in (
         ("L", ik_l, pole_l, math.radians(130)),
-        ("R", ik_r, pole_r, math.radians(50)),
+        ("R", ik_r, pole_r, math.radians(-130)),
     ):
         c_ik = pb[f"ForeArm.{side}"].constraints.new('IK')
         c_ik.target = tgt
@@ -3313,40 +3331,28 @@ def build_hopper_feeder_operator(mat_maize):
             pb[f"F{fi}_{pi}.R"].rotation_euler = (math.radians(angs_r[pi - 1]), 0.0, 0.0)
             pb[f"F{fi}_{pi}.L"].rotation_euler = (math.radians(angs_l[pi - 1]), 0.0, 0.0)
 
-    pel_inv = rig.data.bones["Pelvis"].matrix_local.to_3x3().inverted()
-
-    # 2 Full 96-frame Scoop-and-Pour Loops across 192 frames!
-    # Includes real knee bend + hip crouch when scooping from Maize_SupplyTub_Blue so hand reaches naturally!
+    # 2 Full 96-frame Seated Scoop-and-Pour Loops across 192 frames!
+    # Remains comfortably SEATED on Chair_Monobloc_Feeder in full 3/4 view while pouring into hopper & scooping from side tub!
     for loop_i in range(2):
         f0 = loop_i * 96 + 1
         pose_keys = [
-            # (df, pel_dz, knee_bend, sp_x, sp_z, hd_x, hd_z, wrist_r_deg, scoop_tilt_deg)
-            ( 0,  0.00,  6,  8, -4, 18, -6, (-15,  42,  10), ( 78,  45, -18)),  # Pouring steadily into hopper!
-            (30,  0.00,  6, 10, -5, 22, -6, (-18,  48,  12), ( 72,  54, -22)),  # Hero frame 30: tilted scoop pouring into hopper!
-            (42,  0.00,  6,  9, -4, 20, -4, (-14,  38,  10), ( 82,  36, -16)),  # Finishing pour
-            (58, -0.10, 26, 20, -24, 22, -16, ( 10, -10,   0), ( 95, -12,  10)), # Bending smoothly toward Maize_SupplyTub_Blue on stool!
-            (68, -0.14, 34, 24, -28, 24, -18, ( 14, -16,   0), (100, -18,  14)), # Ergonomic scoop directly inside elevated blue maize tub!
-            (84, -0.02,  8, 10, -8, 18, -8, (  0,  10,   4), ( 88,   6,  -6)),  # Lifting full scoop back over hopper
-            (95,  0.00,  6,  8, -4, 18, -6, (-15,  42,  10), ( 78,  45, -18)),  # Seamless loop!
+            # (df, sp_x, sp_z, hd_x, hd_z, wrist_r_deg, scoop_tilt_deg)
+            ( 0, 18,  4,  8,  0, (-12,  44,  10), ( 78,  46, -18)),  # Seated pouring into green feed_hopper!
+            (30, 20,  4, 10,  0, (-15,  50,  12), ( 72,  56, -22)),  # Hero frame 30: tilted scoop pouring directly into hopper!
+            (42, 18,  4,  8,  0, (-10,  40,  10), ( 82,  38, -16)),  # Finishing pour
+            (58, 22, 24, 18, 16, ( 10, -10,   0), ( 95, -12,  10)),  # Seated turning smoothly right toward Maize_SupplyTub_Blue!
+            (68, 26, 32, 22, 22, ( 14, -16,   0), (100, -18,  14)),  # Seated scooping fresh golden maize from side tub!
+            (84, 16,  8, 10,  4, (  0,  12,   4), ( 88,   8,  -6)),  # Lifting filled scoop cleanly back over hopper
+            (95, 18,  4,  8,  0, (-12,  44,  10), ( 78,  46, -18)),  # Seamless loop!
         ]
-        for df, pdz, kb, sp_x, sp_z, hd_x, hd_z, wr_r, sc_rot in pose_keys:
+        for df, sp_x, sp_z, hd_x, hd_z, wr_r, sc_rot in pose_keys:
             fr = min(TOTAL_FRAMES, f0 + df)
-            pb["Pelvis"].location = pel_inv @ Vector((0.0, 0.0, pdz))
-            pb["Pelvis"].keyframe_insert("location", frame=fr)
-            pb["Thigh.L"].rotation_euler = (math.radians(-kb * 0.65), 0, math.radians(6))
-            pb["Thigh.R"].rotation_euler = (math.radians(-kb * 0.65), 0, math.radians(-6))
-            pb["Shin.L"].rotation_euler  = (math.radians(kb), 0, 0)
-            pb["Shin.R"].rotation_euler  = (math.radians(kb), 0, 0)
-            pb["Foot.L"].rotation_euler  = (math.radians(-kb * 0.35), 0, math.radians(4))
-            pb["Foot.R"].rotation_euler  = (math.radians(-kb * 0.35), 0, math.radians(-4))
-            for bn in ("Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Foot.L", "Foot.R"):
-                pb[bn].keyframe_insert("rotation_euler", frame=fr)
-
-            pb["Spine2"].rotation_euler = (math.radians(sp_x * 0.55), 0, math.radians(sp_z * 0.55))
-            pb["Spine3"].rotation_euler = (math.radians(sp_x * 0.45), 0, math.radians(sp_z * 0.45))
+            pb["Spine1"].rotation_euler = (math.radians(sp_x * 0.25), 0, math.radians(sp_z * 0.25))
+            pb["Spine2"].rotation_euler = (math.radians(sp_x * 0.35), 0, math.radians(sp_z * 0.35))
+            pb["Spine3"].rotation_euler = (math.radians(sp_x * 0.40), 0, math.radians(sp_z * 0.40))
             pb["Head"].rotation_euler   = (math.radians(hd_x), 0, math.radians(hd_z))
             pb["Hand.R"].rotation_euler = tuple(math.radians(a) for a in wr_r)
-            for bn in ("Spine2", "Spine3", "Head", "Hand.R"):
+            for bn in ("Spine1", "Spine2", "Spine3", "Head", "Hand.R"):
                 pb[bn].keyframe_insert("rotation_euler", frame=fr)
 
             scoop_obj.rotation_euler = tuple(math.radians(a) for a in sc_rot)
@@ -3354,18 +3360,18 @@ def build_hopper_feeder_operator(mat_maize):
 
     bpy.ops.object.mode_set(mode='OBJECT')
 
-    # Keyframe IK Hands (Right hand holds scoop cleanly over hopper / down into tub; Left hand steadies naturally!)
+    # Keyframe Seated IK Hands (Right hand pours directly into hopper / scoops cleanly from side tub; Left hand rests naturally on knee/lap!)
     for loop_i in range(2):
         f0 = loop_i * 96 + 1
         hand_keys = [
             # (df, r_hand_pos, l_hand_pos)
-            ( 0, (-0.11, 0.43, 1.19), ( 0.04, 0.58, 1.05)),
-            (30, (-0.10, 0.42, 1.18), ( 0.04, 0.58, 1.04)),
-            (42, (-0.11, 0.43, 1.19), ( 0.04, 0.59, 1.05)),
-            (58, (-0.49, 0.78, 0.74), (-0.12, 0.74, 0.88)),
-            (68, (-0.56, 0.81, 0.62), (-0.14, 0.74, 0.84)),
-            (84, (-0.28, 0.60, 1.14), (-0.01, 0.64, 1.04)),
-            (95, (-0.11, 0.43, 1.19), ( 0.04, 0.58, 1.05)),
+            ( 0, (-0.10, 0.42, 1.15), (-0.18, 0.80, 0.72)),
+            (30, (-0.09, 0.41, 1.14), (-0.18, 0.80, 0.72)),
+            (42, (-0.10, 0.42, 1.15), (-0.18, 0.80, 0.72)),
+            (58, (-0.64, 0.56, 0.64), (-0.28, 0.82, 0.68)),
+            (68, (-0.74, 0.48, 0.48), (-0.30, 0.82, 0.66)),
+            (84, (-0.34, 0.54, 1.06), (-0.22, 0.80, 0.70)),
+            (95, (-0.10, 0.42, 1.15), (-0.18, 0.80, 0.72)),
         ]
         for df, hr, hl in hand_keys:
             fr = min(TOTAL_FRAMES, f0 + df)
@@ -3374,7 +3380,7 @@ def build_hopper_feeder_operator(mat_maize):
             ik_l.location = Vector(hl)
             ik_l.keyframe_insert("location", frame=fr)
 
-    print("SECOND_OPERATOR_HOPPER_FEEDER_OK (Standing Nepali Helper + Bone-Locked Scoop + Natural IK + Poly Haven PBR!)", flush=True)
+    print("SECOND_OPERATOR_HOPPER_FEEDER_OK (SEATED Nepali Helper on Monobloc Chair + Bone-Locked Scoop + Natural IK!)", flush=True)
 
 
 # ---------------------------------------------------------------------------
