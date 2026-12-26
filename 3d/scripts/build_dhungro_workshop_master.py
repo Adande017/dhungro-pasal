@@ -75,7 +75,8 @@ NOZZLE_EXIT = Vector((0.400, 0.360, 0.6925))
 CHAIR_POS = Vector((NOZZLE_EXIT.x + 1.50, NOZZLE_EXIT.y, 0.0))  # (1.90, 0.36, 0.0)
 BLUE_TUB_POS = Vector((1.24, -0.02, 0.0))    # Large round dark-blue baata tub (r_bot=0.25, r_top=0.31) clear of knees/feet!
 ORANGE_TUB_POS = Vector((0.88, 0.46, 0.0))   # Medium round ORANGE tub under mid-pipe (exact prop from BOTH videos!)
-MAIZE_TUB_POS = Vector((-0.48, 0.94, 0.0))   # Large blue tub of raw crushed maize beside machine
+MAIZE_TUB_POS = Vector((-0.66, 0.84, 0.36))  # Large blue tub of raw crushed maize on wooden workshop stool beside standing feeder!
+FEEDER_POS = Vector((-0.24, 0.90, 0.0))      # Second operator standing behind hopper pouring raw maize into machine!
 SCRAP_TUB_POS = Vector((0.52, 0.36, 0.0))    # Small green tub directly under nozzle
 
 # Exact interior workshop room dimensions: 13 ft (breadth Y) x 15 ft (length X) x 10 ft (height Z)
@@ -582,15 +583,15 @@ def make_concrete_floor_mat():
 
 
 def make_wood_floor_mat():
-    """User-provided Poly Haven Worn Wood Floor (wood_floor_worn 2K diff + rough + normal) replacing carpet!"""
+    """User-provided Poly Haven Worn Wood Floor (wood_floor_worn 2K diff + rough + normal) with subtle varnished planar-reflection clearcoat!"""
     m = bpy.data.materials.new("MAT_WoodFloorWorn")
     m.use_nodes = True
     nt = m.node_tree
     bs = nt.nodes["Principled BSDF"]
     set_input(bs, "Metallic", 0.0)
-    set_input(bs, "Specular IOR Level", 0.42)
-    set_input(bs, "Coat Weight", 0.08)
-    set_input(bs, "Coat Roughness", 0.45)
+    set_input(bs, "Specular IOR Level", 0.52)
+    set_input(bs, "Coat Weight", 0.42)
+    set_input(bs, "Coat IOR", 1.52)
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
@@ -626,10 +627,17 @@ def make_wood_floor_mat():
         tr.image.colorspace_settings.name = 'Non-Color'
         nt.links.new(mp.outputs["Vector"], tr.inputs["Vector"])
         mr = nt.nodes.new("ShaderNodeMapRange")
-        mr.inputs["To Min"].default_value = 0.34
-        mr.inputs["To Max"].default_value = 0.78
+        mr.inputs["To Min"].default_value = 0.22
+        mr.inputs["To Max"].default_value = 0.56
         nt.links.new(tr.outputs["Color"], mr.inputs["Value"])
         nt.links.new(mr.outputs["Result"], bs.inputs["Roughness"])
+
+        # Varnish clearcoat roughness driven by real wood plank wear -> realistic crisp planar reflections!
+        mr_c = nt.nodes.new("ShaderNodeMapRange")
+        mr_c.inputs["To Min"].default_value = 0.055
+        mr_c.inputs["To Max"].default_value = 0.22
+        nt.links.new(tr.outputs["Color"], mr_c.inputs["Value"])
+        nt.links.new(mr_c.outputs["Result"], bs.inputs["Coat Roughness"])
 
     if os.path.exists(np_p):
         tn = nt.nodes.new("ShaderNodeTexImage")
@@ -638,7 +646,138 @@ def make_wood_floor_mat():
         tn.image.colorspace_settings.name = 'Non-Color'
         nt.links.new(mp.outputs["Vector"], tn.inputs["Vector"])
         nm = nt.nodes.new("ShaderNodeNormalMap")
-        nm.inputs["Strength"].default_value = 0.95
+        nm.inputs["Strength"].default_value = 0.85
+        nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    return m
+
+
+def make_pbr_plastic_scuffed(name, srgb_col, rmin=0.18, rmax=0.44, coat=0.38):
+    """Full multi-map PBR workshop plastic using scanned 2K scuff roughness + micro-normal maps!"""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    set_input(bs, "Metallic", 0.0)
+    set_input(bs, "Specular IOR Level", 0.52)
+    set_input(bs, "Coat Weight", coat)
+    set_input(bs, "Coat Roughness", 0.14)
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.8, 1.8, 1.8)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    lin = srgb_to_lin(srgb_col)
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 8
+    ao.inputs["Distance"].default_value = 0.12
+    mx = nt.nodes.new("ShaderNodeMix")
+    mx.data_type = 'RGBA'
+    mx.blend_type = 'MULTIPLY'
+    mx.inputs["Factor"].default_value = 0.42
+    mx.inputs["A"].default_value = lin
+    nt.links.new(ao.outputs["Color"], mx.inputs["B"])
+    nt.links.new(mx.outputs["Result"], bs.inputs["Base Color"])
+
+    rp = os.path.join(PROPS_TEX_2K, "chair_rough_2k.jpg")
+    np_p = os.path.join(PROPS_TEX_2K, "chair_nor_2k.jpg")
+    if os.path.exists(rp):
+        tr = nt.nodes.new("ShaderNodeTexImage")
+        tr.projection = 'BOX'
+        tr.projection_blend = 0.25
+        tr.image = bpy.data.images.load(rp, check_existing=True)
+        tr.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mp.outputs["Vector"], tr.inputs["Vector"])
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["To Min"].default_value = rmin
+        mr.inputs["To Max"].default_value = rmax
+        nt.links.new(tr.outputs["Color"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], bs.inputs["Roughness"])
+    if os.path.exists(np_p):
+        tn = nt.nodes.new("ShaderNodeTexImage")
+        tn.projection = 'BOX'
+        tn.projection_blend = 0.25
+        tn.image = bpy.data.images.load(np_p, check_existing=True)
+        tn.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mp.outputs["Vector"], tn.inputs["Vector"])
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = 0.45
+        nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    return m
+
+
+def make_pbr_fabric_ph(name, tex_prefix, tint_srgb=(1.0, 1.0, 1.0), scale=2.4, rmin=0.68, rmax=0.94, nor_str=0.80, sheen=0.25):
+    """Full 3-map Poly Haven PBR fabric (diff + rough + normal) from assets_pbr_ph!"""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    set_input(bs, "Metallic", 0.0)
+    set_input(bs, "Specular IOR Level", 0.22)
+    set_input(bs, "Sheen Weight", sheen)
+    set_input(bs, "Sheen Roughness", 0.55)
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (scale, scale, scale)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    dp = os.path.join(PH_DIR, f"{tex_prefix}_diff.jpg")
+    rp = os.path.join(PH_DIR, f"{tex_prefix}_rough.jpg")
+    np_p = os.path.join(PH_DIR, f"{tex_prefix}_nor.jpg")
+
+    if os.path.exists(dp):
+        td = nt.nodes.new("ShaderNodeTexImage")
+        td.projection = 'BOX'
+        td.projection_blend = 0.20
+        td.image = bpy.data.images.load(dp, check_existing=True)
+        td.image.colorspace_settings.name = 'sRGB'
+        nt.links.new(mp.outputs["Vector"], td.inputs["Vector"])
+
+        mx_t = nt.nodes.new("ShaderNodeMix")
+        mx_t.data_type = 'RGBA'
+        mx_t.blend_type = 'MULTIPLY'
+        mx_t.inputs["Factor"].default_value = 1.0
+        mx_t.inputs["B"].default_value = srgb_to_lin(tint_srgb)
+        nt.links.new(td.outputs["Color"], mx_t.inputs["A"])
+
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        ao.samples = 8
+        ao.inputs["Distance"].default_value = 0.14
+        mx_ao = nt.nodes.new("ShaderNodeMix")
+        mx_ao.data_type = 'RGBA'
+        mx_ao.blend_type = 'MULTIPLY'
+        mx_ao.inputs["Factor"].default_value = 0.45
+        nt.links.new(mx_t.outputs["Result"], mx_ao.inputs["A"])
+        nt.links.new(ao.outputs["Color"], mx_ao.inputs["B"])
+        nt.links.new(mx_ao.outputs["Result"], bs.inputs["Base Color"])
+    else:
+        set_input(bs, "Base Color", srgb_to_lin(tint_srgb))
+
+    if os.path.exists(rp):
+        tr = nt.nodes.new("ShaderNodeTexImage")
+        tr.projection = 'BOX'
+        tr.projection_blend = 0.20
+        tr.image = bpy.data.images.load(rp, check_existing=True)
+        tr.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mp.outputs["Vector"], tr.inputs["Vector"])
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["To Min"].default_value = rmin
+        mr.inputs["To Max"].default_value = rmax
+        nt.links.new(tr.outputs["Color"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], bs.inputs["Roughness"])
+
+    if os.path.exists(np_p):
+        tn = nt.nodes.new("ShaderNodeTexImage")
+        tn.projection = 'BOX'
+        tn.projection_blend = 0.20
+        tn.image = bpy.data.images.load(np_p, check_existing=True)
+        tn.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mp.outputs["Vector"], tn.inputs["Vector"])
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = nor_str
         nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
     return m
@@ -677,6 +816,19 @@ def make_woven_sack_mat():
         nt.links.new(tx.outputs["Color"], mx_ao.inputs["A"])
         nt.links.new(ao.outputs["Color"], mx_ao.inputs["B"])
         nt.links.new(mx_ao.outputs["Result"], bs.inputs["Base Color"])
+
+        rgh_p = os.path.join(PH_DIR, "hessian_230_rough.jpg")
+        if os.path.exists(rgh_p):
+            tr_h = nt.nodes.new("ShaderNodeTexImage")
+            tr_h.projection = 'BOX'
+            tr_h.image = bpy.data.images.load(rgh_p, check_existing=True)
+            tr_h.image.colorspace_settings.name = 'Non-Color'
+            nt.links.new(mp.outputs["Vector"], tr_h.inputs["Vector"])
+            mr_h = nt.nodes.new("ShaderNodeMapRange")
+            mr_h.inputs["To Min"].default_value = 0.62
+            mr_h.inputs["To Max"].default_value = 0.92
+            nt.links.new(tr_h.outputs["Color"], mr_h.inputs["Value"])
+            nt.links.new(mr_h.outputs["Result"], bs.inputs["Roughness"])
 
         nor_p = os.path.join(PH_DIR, "hessian_230_nor.jpg")
         if os.path.exists(nor_p):
@@ -1045,16 +1197,79 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     mat_brass = make_pbr_simple("MAT_CurtainRod", (0.56, 0.54, 0.50), 0.26, 0.44, met=0.85)
     mat_curtain = make_floral_curtain_mat()
     mat_sack = make_woven_sack_mat()
-    mat_blue_tub = make_pbr_simple("MAT_DarkBlueTub", (0.04, 0.14, 0.34), 0.24, 0.42, coat=0.36, bump_str=0.03)
-    mat_orange_tub = make_pbr_simple("MAT_OrangeMidTub", (0.88, 0.34, 0.05), 0.24, 0.42, coat=0.35, bump_str=0.03)
+    mat_blue_tub = make_pbr_plastic_scuffed("MAT_DarkBlueTub", (0.04, 0.14, 0.34), 0.18, 0.40, coat=0.42)
+    mat_orange_tub = make_pbr_plastic_scuffed("MAT_OrangeMidTub", (0.88, 0.34, 0.05), 0.18, 0.40, coat=0.40)
     mat_grits_light = make_pbr_simple("MAT_CrushedPuffGrits", (0.84, 0.72, 0.48), 0.68, 0.90, bump_str=0.45, n_scale=160.0)
-    mat_maize_tub = make_pbr_simple("MAT_MaizeBlueTub", (0.05, 0.18, 0.44), 0.26, 0.44, coat=0.32, bump_str=0.03)
-    mat_green_tub = make_pbr_simple("MAT_GreenScrapTub", (0.07, 0.42, 0.16), 0.26, 0.44, coat=0.32, bump_str=0.03)
-    mat_green_bag = make_pbr_simple("MAT_GreenPolySack", (0.06, 0.52, 0.18), 0.28, 0.48, coat=0.36, sss=0.28, bump_str=0.12)
+    mat_maize_tub = make_pbr_plastic_scuffed("MAT_MaizeBlueTub", (0.05, 0.18, 0.44), 0.20, 0.42, coat=0.38)
+    mat_green_tub = make_pbr_plastic_scuffed("MAT_GreenScrapTub", (0.07, 0.42, 0.16), 0.20, 0.42, coat=0.38)
+    mat_green_bag = make_pbr_simple("MAT_GreenPolySack", (0.06, 0.52, 0.18), 0.24, 0.46, coat=0.42, sss=0.28, bump_str=0.12)
     mat_scale_steel = make_cnc_steel_mat("MAT_ScaleSteel", heat_patina=False)
-    mat_scale_body = make_pbr_simple("MAT_ScaleBody", (0.12, 0.13, 0.15), 0.38, 0.56, met=0.45)
-    mat_switchbox = make_pbr_simple("MAT_WhiteSwitchboard", (0.92, 0.92, 0.90), 0.30, 0.45, coat=0.25, bump_str=0.02)
-    mat_cable = make_pbr_simple("MAT_PowerCable", (0.035, 0.035, 0.04), 0.45, 0.65, bump_str=0.04)
+    mat_scale_body = make_pbr_simple("MAT_ScaleBody", (0.12, 0.13, 0.15), 0.34, 0.52, met=0.52)
+    mat_switchbox = make_pbr_simple("MAT_WhiteSwitchboard", (0.92, 0.92, 0.90), 0.26, 0.42, coat=0.30, bump_str=0.02)
+    mat_cable = make_pbr_simple("MAT_PowerCable", (0.035, 0.035, 0.04), 0.40, 0.62, bump_str=0.04)
+
+    # Polished Brushed Stainless Drip/Inspection Tray under Extruder (crisp planar reflections!)
+    mat_mirror_tray = bpy.data.materials.new("MAT_StainlessPlanarTray")
+    mat_mirror_tray.use_nodes = True
+    nt_mt = mat_mirror_tray.node_tree
+    bs_mt = nt_mt.nodes["Principled BSDF"]
+    set_input(bs_mt, "Base Color", (0.76, 0.78, 0.80, 1.0))
+    set_input(bs_mt, "Metallic", 0.98)
+    set_input(bs_mt, "Roughness", 0.065)
+    set_input(bs_mt, "Coat Weight", 0.50)
+    set_input(bs_mt, "Coat Roughness", 0.03)
+    tc_mt = nt_mt.nodes.new("ShaderNodeTexCoord")
+    rp_mt = os.path.join(PROPS_TEX_2K, "chair_rough_2k.jpg")
+    if os.path.exists(rp_mt):
+        tr_mt = nt_mt.nodes.new("ShaderNodeTexImage")
+        tr_mt.projection = 'BOX'
+        tr_mt.image = bpy.data.images.load(rp_mt, check_existing=True)
+        tr_mt.image.colorspace_settings.name = 'Non-Color'
+        nt_mt.links.new(tc_mt.outputs["Object"], tr_mt.inputs["Vector"])
+        mr_mt = nt_mt.nodes.new("ShaderNodeMapRange")
+        mr_mt.inputs["To Min"].default_value = 0.04
+        mr_mt.inputs["To Max"].default_value = 0.14
+        nt_mt.links.new(tr_mt.outputs["Color"], mr_mt.inputs["Value"])
+        nt_mt.links.new(mr_mt.outputs["Result"], bs_mt.inputs["Roughness"])
+
+    # Real Architectural Window Glass Pane (Fresnel Transparent+Glossy: crisp subtle planar reflection, 100% crystal-clear outdoor trees!)
+    mat_win_glass = bpy.data.materials.new("MAT_WindowGlass_Planar")
+    mat_win_glass.use_nodes = True
+    nt_wg = mat_win_glass.node_tree
+    nt_wg.nodes.clear()
+    wg_out = nt_wg.nodes.new("ShaderNodeOutputMaterial")
+    wg_mix = nt_wg.nodes.new("ShaderNodeMixShader")
+    wg_tr = nt_wg.nodes.new("ShaderNodeBsdfTransparent")
+    wg_tr.inputs["Color"].default_value = (0.985, 0.995, 1.0, 1.0)
+    wg_gl = nt_wg.nodes.new("ShaderNodeBsdfGlossy")
+    wg_gl.inputs["Color"].default_value = (0.95, 0.98, 1.0, 1.0)
+    wg_gl.inputs["Roughness"].default_value = 0.02
+    wg_fr = nt_wg.nodes.new("ShaderNodeFresnel")
+    wg_fr.inputs["IOR"].default_value = 1.48
+    wg_mul = nt_wg.nodes.new("ShaderNodeMath")
+    wg_mul.operation = 'MULTIPLY'
+    wg_mul.inputs[1].default_value = 0.28
+    nt_wg.links.new(wg_fr.outputs["Fac"], wg_mul.inputs[0])
+    nt_wg.links.new(wg_mul.outputs["Value"], wg_mix.inputs["Fac"])
+    nt_wg.links.new(wg_tr.outputs["BSDF"], wg_mix.inputs[1])
+    nt_wg.links.new(wg_gl.outputs["BSDF"], wg_mix.inputs[2])
+    nt_wg.links.new(wg_mix.outputs["Shader"], wg_out.inputs["Surface"])
+
+    # Emissive Practical LEDs (Green Run, Amber Power, Warm-White Overhead Batten Tube -> triggers crisp Emissive Bloom!)
+    def make_emissive_mat(name, col_rgb, strength):
+        me_m = bpy.data.materials.new(name)
+        me_m.use_nodes = True
+        bse = me_m.node_tree.nodes["Principled BSDF"]
+        set_input(bse, "Base Color", (*col_rgb, 1.0))
+        set_input(bse, "Roughness", 0.12)
+        set_input(bse, "Emission Color", (*col_rgb, 1.0))
+        set_input(bse, "Emission Strength", strength)
+        return me_m
+
+    mat_led_green = make_emissive_mat("MAT_Emissive_RunLED_Green", (0.08, 1.0, 0.28), 22.0)
+    mat_led_amber = make_emissive_mat("MAT_Emissive_PowerLED_Amber", (1.0, 0.56, 0.06), 16.0)
+    mat_led_red   = make_emissive_mat("MAT_Emissive_SwitchLED_Red", (1.0, 0.12, 0.06), 14.0)
+    mat_led_tube  = make_emissive_mat("MAT_Emissive_OverheadLEDTube", (1.0, 0.94, 0.84), 14.0)
 
     # Real Glowing Red 7-Segment LED Display ('0.48 kg') behind dark smoked glass!
     mat_led = bpy.data.materials.new("MAT_ScaleLED")
@@ -1069,10 +1284,10 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         tx_l.image = bpy.data.images.load(LED_PNG, check_existing=True)
         tx_l.image.colorspace_settings.name = 'sRGB'
         nt_l.links.new(tx_l.outputs["Color"], bs_led.inputs["Emission Color"])
-        set_input(bs_led, "Emission Strength", 2.8)
+        set_input(bs_led, "Emission Strength", 6.5)
     else:
         set_input(bs_led, "Emission Color", (1.0, 0.14, 0.05, 1.0))
-        set_input(bs_led, "Emission Strength", 2.2)
+        set_input(bs_led, "Emission Strength", 6.0)
 
     # 1. Exact 15ft x 13ft Worn Wood Floor (wood_floor_worn, Z = 0.000m, ZERO carpet!)
     bm_fl = bmesh.new()
@@ -1266,10 +1481,40 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         return sb
 
     # Main wall switchboard behind seated operator on the RIGHT side (matches reference video 11.32.50 AM 0:00!)
-    build_detailed_socket_plate("Wall_MainSwitchboard_Right", (2.06, ROOM_Y1 - 0.016, 1.48), 0.0, add_conduit_down=False)
+    sb_r = build_detailed_socket_plate("Wall_MainSwitchboard_Right", (2.06, ROOM_Y1 - 0.016, 1.48), 0.0, add_conduit_down=False)
+    ind_r = bpy.data.objects.get("Wall_MainSwitchboard_Right_Indicator")
+    if ind_r and ind_r.data:
+        ind_r.data.materials.clear()
+        ind_r.data.materials.append(mat_led_red)
 
-    # 2. Dedicated Motor Power Socket on the LEFT WALL directly beside the electric motor (SAME side as motor, NOT opposite wall!)
+    # 2. Dedicated Motor Power Socket + Industrial Starter Box with Emissive Green/Amber LEDs on LEFT WALL!
     build_detailed_socket_plate("Wall_MotorSocket_Left", (ROOM_X0 + 0.016, -0.34, 0.58), -90.0, add_conduit_down=True)
+
+    # Compact industrial DOL Motor Starter Control Box mounted cleanly on back-left wall near machine (clearly visible in camera for Emissive Bloom!)
+    bm_st = bmesh.new()
+    bmesh.ops.create_cube(bm_st, size=1.0, matrix=Matrix.Diagonal((0.15, 0.075, 0.21, 1.0)))
+    bmesh.ops.bevel(bm_st, geom=list(bm_st.edges), offset=0.005, segments=2, affect='EDGES', clamp_overlap=True)
+    st_box = make_mesh_obj("Wall_MotorStarter_Box", bm_st, mat=mat_scale_body, col_name=col, smooth=True)
+    st_box.location = Vector((-0.82, ROOM_Y1 - 0.042, 1.44))
+    for led_nm, lx, lmat in (("Starter_LED_GreenRun", -0.032, mat_led_green), ("Starter_LED_AmberPower", 0.032, mat_led_amber)):
+        bm_ld = bmesh.new()
+        bmesh.ops.create_icosphere(bm_ld, subdivisions=2, radius=0.012, matrix=Matrix.Translation((lx, -0.040, 0.045)))
+        lo = make_mesh_obj(led_nm, bm_ld, mat=lmat, col_name=col, smooth=True)
+        lo.parent = st_box
+
+    # Overhead Workshop LED Batten Tube Light mounted cleanly along back-center ceiling purlin (motivated practical + bloom!)
+    bm_tl = bmesh.new()
+    bmesh.ops.create_cube(bm_tl, size=1.0, matrix=Matrix.Translation((0.84, 0.65, ROOM_HGT_Z - 0.22)) @ Matrix.Diagonal((1.22, 0.055, 0.038, 1.0)))
+    make_mesh_obj("Workshop_LED_Housing", bm_tl, mat=mat_switchbox, col_name=col, smooth=False)
+    bm_td = bmesh.new()
+    bmesh.ops.create_cube(bm_td, size=1.0, matrix=Matrix.Translation((0.84, 0.65, ROOM_HGT_Z - 0.245)) @ Matrix.Diagonal((1.18, 0.036, 0.022, 1.0)))
+    make_mesh_obj("Workshop_LED_TubeLight", bm_td, mat=mat_led_tube, col_name=col, smooth=True)
+
+    # Polished Stainless-Steel Drip & Inspection Tray seated flush on Z=0.002m under Extruder Frame (razor-sharp planar reflections!)
+    bm_tr = bmesh.new()
+    bmesh.ops.create_cube(bm_tr, size=1.0, matrix=Matrix.Translation((0.02, 0.04, 0.004)) @ Matrix.Diagonal((0.92, 1.08, 0.005, 1.0)))
+    bmesh.ops.bevel(bm_tr, geom=list(bm_tr.edges), offset=0.002, segments=2, affect='EDGES', clamp_overlap=True)
+    make_mesh_obj("Extruder_Stainless_DripTray", bm_tr, mat=mat_mirror_tray, col_name=col, smooth=True)
 
     # Neat 3-pin black plug inserted into Wall_MotorSocket_Left + short, strictly ordered power cable straight to motor_terminal_box!
     bm_pl = bmesh.new()
@@ -1319,6 +1564,12 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     bmesh.ops.create_cone(bm_rod, cap_ends=True, segments=14, radius1=0.011, radius2=0.011, depth=1.76,
                           matrix=Matrix.Translation((0.84, ROOM_Y1 - 0.09, 2.32)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
     make_mesh_obj("Window_CurtainRod", bm_rod, mat=mat_brass, col_name=col, smooth=True)
+
+    # Architectural Window Glass Pane (clean planar reflections without blocking sunlight or volumetric god rays!)
+    bm_wg = bmesh.new()
+    bmesh.ops.create_cube(bm_wg, size=1.0, matrix=Matrix.Translation((0.84, ROOM_Y1 + 0.08, 1.56)) @ Matrix.Diagonal((1.22, 0.006, 1.36, 1.0)))
+    wg_obj = make_mesh_obj("Workshop_Window_Glass", bm_wg, mat=mat_win_glass, col_name=col, smooth=False)
+    wg_obj.visible_shadow = False
 
     # Left & Right Parted Quatrefoil Jacquard Curtains framing the sunlit window + outdoor trees!
     for cname, x_start, width_c in (("Window_Curtain_Left", 0.02, 0.34), ("Window_Curtain_Right", 1.28, 0.38)):
@@ -1386,7 +1637,22 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     # 4c. Small Round Green Scrap Tub directly under extruder die nozzle!
     build_round_plastic_tub("Nozzle_ScrapTub_Green", SCRAP_TUB_POS, 0.13, 0.18, 0.14, mat_green_tub, col)
 
-    # 4d. Large Round Blue Maize Tub beside machine filled with golden crushed maize + steel scoop!
+    # 4d. Sturdy Wooden Workshop Stool (Z=0.000..0.360m) + Large Round Blue Maize Tub resting flush on top!
+    bm_stl = bmesh.new()
+    # Thick wooden tabletop slab (Z=0.330..0.360m)
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 0.345)) @ Matrix.Diagonal((0.46, 0.46, 0.030, 1.0)))
+    # 4 sturdy square wooden legs grounded flush at Z=0.000m + cross stretchers
+    for lx in (-0.18, 0.18):
+        for ly in (-0.18, 0.18):
+            bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((lx, ly, 0.165)) @ Matrix.Diagonal((0.042, 0.042, 0.330, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0, -0.18, 0.10)) @ Matrix.Diagonal((0.36, 0.028, 0.032, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((0.0,  0.18, 0.10)) @ Matrix.Diagonal((0.36, 0.028, 0.032, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation((-0.18, 0.0, 0.10)) @ Matrix.Diagonal((0.028, 0.36, 0.032, 1.0)))
+    bmesh.ops.create_cube(bm_stl, size=1.0, matrix=Matrix.Translation(( 0.18, 0.0, 0.10)) @ Matrix.Diagonal((0.028, 0.36, 0.032, 1.0)))
+    bmesh.ops.bevel(bm_stl, geom=list(bm_stl.edges), offset=0.003, segments=1, affect='EDGES', clamp_overlap=True)
+    stool_obj = make_mesh_obj("Maize_Tub_WoodStool", bm_stl, mat=mat_wood_floor, col_name=col, smooth=False)
+    stool_obj.location = Vector((MAIZE_TUB_POS.x, MAIZE_TUB_POS.y, 0.0))
+
     build_round_plastic_tub("Maize_SupplyTub_Blue", MAIZE_TUB_POS, 0.18, 0.24, 0.21, mat_maize_tub, col)
     bm_mz = bmesh.new()
     bmesh.ops.create_circle(bm_mz, cap_ends=True, segments=32, radius=0.22)
@@ -1397,14 +1663,8 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
     mz_fill = make_mesh_obj("Maize_Tub_Fill", bm_mz, mat=mat_maize, col_name=col, smooth=True)
     mz_fill.location = MAIZE_TUB_POS
 
-    bm_cup = bmesh.new()
-    bmesh.ops.create_cone(bm_cup, cap_ends=True, segments=20, radius1=0.036, radius2=0.042, depth=0.082)
-    cup = make_mesh_obj("Maize_SteelScoop", bm_cup, mat=mat_scale_steel, col_name=col, smooth=True)
-    cup.location = MAIZE_TUB_POS + Vector((0.05, 0.04, 0.195))
-    cup.rotation_euler = (math.radians(35), math.radians(-22), math.radians(18))
-
-    # 5. Digital Platform Weighing Scale (kanta) offset neatly behind hopper!
-    sc_pos = Vector((0.24, 0.98, 0.0))
+    # 5. Digital Platform Weighing Scale (kanta) offset neatly to the right of standing feeder operator!
+    sc_pos = Vector((0.34, 1.04, 0.0))
     bm_sc = bmesh.new()
     bmesh.ops.create_cube(bm_sc, size=1.0)
     bmesh.ops.scale(bm_sc, vec=(0.34, 0.34, 0.075), verts=bm_sc.verts)
@@ -1698,23 +1958,28 @@ def build_maize_and_dhungro_animation(mat_maize, mat_puff):
         v.co = Vector((HOPPER_TOP.x + v.co.x, HOPPER_TOP.y + v.co.y, 0.945 + dip + lump))
     make_mesh_obj("Hopper_Maize_Bed", bm_m, mat=mat_maize, col_name=col, smooth=True)
 
-    # Animated falling golden maize grits pouring cleanly into hopper under 9.81 m/s^2 gravity!
+    # Animated falling golden maize grits pouring cleanly from standing Feeder Operator's tilted scoop into hopper (9.81 m/s^2 gravity)!
     g = 9.81
-    z_start, z_end = 1.15, 0.93
+    z_start, z_end = 1.14, 0.93
     fall_frames = max(6, int(round(math.sqrt(2.0 * (z_start - z_end) / g) * FPS)))
-    for k in range(24):
+    for k in range(28):
         bm_k = bmesh.new()
         for _ in range(3):
-            off = Vector((rng.uniform(-0.010, 0.010), rng.uniform(-0.010, 0.010), rng.uniform(-0.008, 0.008)))
+            off = Vector((rng.uniform(-0.009, 0.009), rng.uniform(-0.009, 0.009), rng.uniform(-0.007, 0.007)))
             bmesh.ops.create_icosphere(bm_k, subdivisions=1, radius=0.0042, matrix=Matrix.Translation(off))
         ko = make_mesh_obj(f"Pouring_Maize_{k:02d}", bm_k, mat=mat_maize, col_name=col, smooth=True)
-        ox, oy = rng.uniform(-0.020, 0.020), rng.uniform(-0.020, 0.020)
+        ox, oy = rng.uniform(-0.018, 0.018), rng.uniform(-0.018, 0.018)
         ph = k % fall_frames
         for f in range(1, TOTAL_FRAMES + 1):
+            # Synced 100% with standing feeder's 96-frame scoop-and-pour cycle: pour ONLY when scoop is tilted above hopper!
+            f_cyc = (f - 1) % 96
+            is_pouring = (f_cyc <= 42) or (f_cyc >= 88)
             loc_f = (f + ph) % fall_frames
             t = loc_f / FPS
             ko.location = Vector((HOPPER_TOP.x + ox, HOPPER_TOP.y + oy, max(z_end, z_start - 0.5 * g * t * t)))
+            ko.scale = (1.0, 1.0, 1.0) if is_pouring else (0.0001, 0.0001, 0.0001)
             ko.keyframe_insert("location", frame=f)
+            ko.keyframe_insert("scale", frame=f)
 
     # Ultra-subtle backlit vapor steam right around the hot die mouth
     mat_st = make_steam_haze_mat()
@@ -2052,6 +2317,19 @@ def build_chair_and_real_operator():
         nt_k.links.new(tx_k.outputs["Color"], mx_k.inputs["A"])
         nt_k.links.new(ao_k.outputs["Color"], mx_k.inputs["B"])
         nt_k.links.new(mx_k.outputs["Result"], bs_k.inputs["Base Color"])
+        rgh_cj = os.path.join(PH_DIR, "cotton_jersey_rough.jpg")
+        if os.path.exists(rgh_cj):
+            tr_k = nt_k.nodes.new("ShaderNodeTexImage")
+            tr_k.projection = 'BOX'
+            tr_k.image = bpy.data.images.load(rgh_cj, check_existing=True)
+            tr_k.image.colorspace_settings.name = 'Non-Color'
+            nt_k.links.new(mp_k.outputs["Vector"], tr_k.inputs["Vector"])
+            mr_k = nt_k.nodes.new("ShaderNodeMapRange")
+            mr_k.inputs["To Min"].default_value = 0.72
+            mr_k.inputs["To Max"].default_value = 0.94
+            nt_k.links.new(tr_k.outputs["Color"], mr_k.inputs["Value"])
+            nt_k.links.new(mr_k.outputs["Result"], bs_k.inputs["Roughness"])
+
         nor_cj = os.path.join(PH_DIR, "cotton_jersey_nor.jpg")
         if os.path.exists(nor_cj):
             tn_k = nt_k.nodes.new("ShaderNodeTexImage")
@@ -2514,6 +2792,403 @@ def build_chair_and_real_operator():
     print("REAL_HUMAN_OPERATOR_RIGGED_OK (Video-Tracked Asian Female + 52-Bone 10-Finger Grip + Blue/Yellow Print Kurta)")
 
 
+def build_hopper_feeder_operator(mat_maize):
+    """
+    Second Realistic Nepali Workshop Operator (Standing Male Helper) at FEEDER_POS = (-0.24, 0.90, 0.0):
+      - Seamless CC0 MakeHuman anatomical male body (1.69 m tall, grounded flush on wood floor Z=0.000!)
+      - Real Poly Haven 3-map PBR clothing: Slate-Olive Cotton Jersey Shirt + Indigo Denim Jeans + Shoes
+      - Full 52-bone armature + 2-Bone IK hands holding a Galvanized Metal Maize Scoop (`Feeder_Maize_Scoop`)
+      - Synchronized 96-frame scooping & pouring loop: pours raw golden maize directly into `feed_hopper`
+        on frames 1..42 & 88..138 (100% synced with `Pouring_Maize_00..27`), dips down into
+        `Maize_SupplyTub_Blue` to scoop fresh grain on frames 52..72 & 148..168!
+    """
+    col = "07_Operator_Feeder"
+
+    raw_vs = []
+    grp_faces = {}
+    grp_vids = {}
+    cur_g = None
+    with open(MAKEHUMAN_OBJ, "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            if line.startswith("v "):
+                _, x, y, z = line.split()[:4]
+                raw_vs.append([float(x), float(y), float(z)])
+            elif line.startswith("g "):
+                cur_g = line.split()[1]
+                grp_faces.setdefault(cur_g, [])
+                grp_vids.setdefault(cur_g, set())
+            elif line.startswith("f ") and cur_g:
+                fids = [int(tok.split("/")[0]) - 1 for tok in line.split()[1:]]
+                grp_faces[cur_g].append(fids)
+                for vi in fids:
+                    grp_vids[cur_g].add(vi)
+
+    body_vset = sorted(grp_vids["body"])
+    zmin_raw = min(raw_vs[i][1] for i in body_vset)
+    zmax_raw = max(raw_vs[i][1] for i in body_vset)
+    mh_s = 1.69 / (zmax_raw - zmin_raw)
+
+    def mh_to_bl(pt):
+        # Slightly broader natural male shoulder/chest proportion (1.06x X) while keeping anatomical hands/head
+        return Vector((pt[0] * mh_s * 1.04, -pt[2] * mh_s, (pt[1] - zmin_raw) * mh_s))
+
+    def jpt(name):
+        pts = [mh_to_bl(raw_vs[i]) for i in grp_vids[name]]
+        return sum(pts, Vector((0, 0, 0))) / len(pts)
+
+    p_pelvis = jpt("joint-pelvis")
+    p_sp4 = jpt("joint-spine-4")
+    p_sp3 = jpt("joint-spine-3")
+    p_sp2 = jpt("joint-spine-2")
+    p_sp1 = jpt("joint-spine-1")
+    p_neck = jpt("joint-neck")
+    p_head = jpt("joint-head")
+    p_head2 = jpt("joint-head-2")
+    p_mouth = jpt("joint-mouth")
+    p_l_el = jpt("joint-l-elbow")
+    p_l_sh = jpt("joint-l-shoulder")
+
+    vid_map = {old_i: new_i for new_i, old_i in enumerate(body_vset)}
+    bl_verts = [mh_to_bl(raw_vs[i]) for i in body_vset]
+    bl_faces = [[vid_map[i] for i in fids] for fids in grp_faces["body"]]
+    me_body = bpy.data.meshes.new("Feeder_Body_Real")
+    me_body.from_pydata(bl_verts, [], bl_faces)
+    me_body.update()
+
+    # Subtle relaxed everyday cotton t-shirt & straight-leg denim jeans volume
+    bm_rel = bmesh.new()
+    bm_rel.from_mesh(me_body)
+    bm_rel.normal_update()
+    for v in bm_rel.verts:
+        p = v.co
+        if 0.78 < p.z < 1.40 and abs(p.x) < 0.30:
+            env = math.sin(min(1.0, max(0.0, (p.z - 0.78) / 0.62)) * math.pi) ** 0.5
+            fold = 0.0025 * math.sin(p.x * 38.0 + p.z * 16.0) * env
+            v.co += v.normal * (0.009 * env + fold)
+        elif 0.08 < p.z <= 0.78:
+            w = math.sin(((p.z - 0.08) / 0.70) * math.pi) ** 0.55
+            fold = 0.0024 * math.sin(p.z * 28.0 + p.x * 18.0)
+            v.co += v.normal * (0.010 * w + fold * w)
+    bm_rel.to_mesh(me_body)
+    bm_rel.free()
+    me_body.update()
+
+    body = bpy.data.objects.new("Feeder_Body_Real", me_body)
+    link_col(body, col)
+    shade_smooth(body)
+
+    # Full 3-map Poly Haven PBR Textures for Standing Helper!
+    mat_skin = make_pbr_simple("MAT_FeederSkin_Nepali", (0.54, 0.35, 0.23), 0.46, 0.62, sss=0.34, bump_str=0.025, n_scale=180.0)
+    mat_lips = make_pbr_simple("MAT_FeederLips", (0.44, 0.22, 0.19), 0.34, 0.48, sss=0.32, bump_str=0.015)
+    mat_shirt = make_pbr_fabric_ph("MAT_FeederShirt_Cotton", "cotton_jersey", tint_srgb=(0.24, 0.42, 0.38), scale=2.6, rmin=0.72, rmax=0.94, nor_str=0.80, sheen=0.22)
+    mat_jeans = make_pbr_fabric_ph("MAT_FeederJeans_Denim", "denim_fabric_04", tint_srgb=(0.30, 0.42, 0.58), scale=2.4, rmin=0.70, rmax=0.92, nor_str=0.85, sheen=0.16)
+    mat_shoes = make_pbr_simple("MAT_FeederShoes", (0.06, 0.065, 0.075), 0.48, 0.72, bump_str=0.08)
+
+    body.data.materials.clear()
+    for m in (mat_skin, mat_shirt, mat_jeans, mat_lips, mat_shoes):
+        body.data.materials.append(m)
+
+    sleeve_x_cut = (abs(p_l_sh.x) + abs(p_l_el.x)) * 0.56  # Short-sleeve workshop t-shirt!
+    neck_z_cut = p_neck.z - 0.018
+    waist_z_cut = p_pelvis.z - 0.045
+    ankle_z_cut = jpt("joint-l-ankle").z - 0.005
+
+    for poly in body.data.polygons:
+        c = poly.center
+        if (c - p_mouth).length < 0.026 and c.y < p_mouth.y - 0.042:
+            poly.material_index = 3
+        elif c.z < ankle_z_cut:
+            poly.material_index = 4
+        elif c.z < waist_z_cut:
+            poly.material_index = 2  # Indigo Poly Haven Denim Jeans
+        elif c.z < neck_z_cut and abs(c.x) < sleeve_x_cut:
+            poly.material_index = 1  # Slate-Olive Poly Haven Cotton Jersey T-Shirt
+        else:
+            poly.material_index = 0
+
+    # Full 52-bone anatomical skeleton
+    arm_data = bpy.data.armatures.new("ARM_Operator_Feeder")
+    rig = bpy.data.objects.new("ARM_Operator_Feeder", arm_data)
+    link_col(rig, col)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm_data.edit_bones
+
+    def add_bone(name, head, tail, parent_name=None, connected=False):
+        b = eb.new(name)
+        b.head = head
+        b.tail = tail
+        if parent_name:
+            b.parent = eb[parent_name]
+            b.use_connect = connected
+        return b
+
+    add_bone("Pelvis", p_pelvis, p_sp4)
+    add_bone("Spine1", p_sp4, p_sp3, "Pelvis", True)
+    add_bone("Spine2", p_sp3, p_sp2, "Spine1", True)
+    add_bone("Spine3", p_sp2, p_sp1, "Spine2", True)
+    add_bone("Spine4", p_sp1, p_neck, "Spine3", True)
+    add_bone("Neck",   p_neck, p_head, "Spine4", True)
+    add_bone("Head",   p_head, p_head2, "Neck", True)
+
+    for s, tag in (("L", "l"), ("R", "r")):
+        p_cl = jpt(f"joint-{tag}-clavicle")
+        p_sh = jpt(f"joint-{tag}-shoulder")
+        p_el = jpt(f"joint-{tag}-elbow")
+        p_ha = jpt(f"joint-{tag}-hand")
+        p_h2 = jpt(f"joint-{tag}-hand-2")
+        p_h_tip = p_ha + (p_h2 - p_ha).normalized() * 0.088
+        add_bone(f"Shoulder.{s}", p_cl, p_sh, "Spine4", False)
+        add_bone(f"UpperArm.{s}", p_sh, p_el, f"Shoulder.{s}", True)
+        add_bone(f"ForeArm.{s}",  p_el, p_ha, f"UpperArm.{s}", True)
+        add_bone(f"Hand.{s}",     p_ha, p_h_tip, f"ForeArm.{s}", True)
+        for fi in range(1, 6):
+            fpts = [jpt(f"joint-{tag}-finger-{fi}-{pi}") for pi in range(1, 5)]
+            b1 = add_bone(f"F{fi}_1.{s}", fpts[0], fpts[1], f"Hand.{s}", False)
+            b2 = add_bone(f"F{fi}_2.{s}", fpts[1], fpts[2], f"F{fi}_1.{s}", True)
+            b3 = add_bone(f"F{fi}_3.{s}", fpts[2], fpts[3], f"F{fi}_2.{s}", True)
+            palm_in = Vector((-1.0 if s == "L" else 1.0, -0.35, -0.45)).normalized()
+            for fb in (b1, b2, b3):
+                fb.align_roll(palm_in)
+
+        p_ul = jpt(f"joint-{tag}-upper-leg")
+        p_kn = jpt(f"joint-{tag}-knee")
+        p_an = jpt(f"joint-{tag}-ankle")
+        p_f2 = jpt(f"joint-{tag}-foot-2")
+        add_bone(f"Thigh.{s}", p_ul, p_kn, "Pelvis", False)
+        add_bone(f"Shin.{s}",  p_kn, p_an, f"Thigh.{s}", True)
+        add_bone(f"Foot.{s}",  p_an, p_f2, f"Shin.{s}", True)
+
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+
+    sub = body.modifiers.new("Subsurf_Smooth", 'SUBSURF')
+    sub.levels = 1
+    sub.render_levels = 1
+
+    def parent_to_bone(obj, bname):
+        obj.parent = rig
+        obj.parent_type = 'BONE'
+        obj.parent_bone = bname
+        obj.matrix_parent_inverse = (rig.matrix_world @ rig.pose.bones[bname].matrix @ Matrix.Translation((0, rig.data.bones[bname].length, 0))).inverted()
+
+    # Realistic Dark Brown Eyes + Eyebrows + Short Sculpted Nepali Men's Hair + Shoes!
+    mat_eye_white = bpy.data.materials.get("MAT_EyeSclera") or make_pbr_simple("MAT_EyeSclera2", (0.86, 0.84, 0.81), 0.06, 0.10, coat=1.0, bump_str=0.0)
+    mat_eye_iris  = bpy.data.materials.get("MAT_EyeIrisDark") or make_pbr_simple("MAT_EyeIrisDark2", (0.09, 0.05, 0.03), 0.03, 0.06, coat=1.0, bump_str=0.0)
+    mat_hair = bpy.data.materials.get("MAT_HumanHair_Dark") or make_pbr_simple("MAT_HumanHair_Dark2", (0.010, 0.008, 0.007), 0.74, 0.90, sheen=0.10, bump_str=0.24, n_scale=240.0)
+
+    for tag in ("l", "r"):
+        ec = jpt(f"joint-{tag}-eye") + Vector((0.0, 0.0045, 0.0))  # Seated naturally inside orbital socket!
+        ul = jpt(f"joint-{tag}-upperlid")
+        bm_e = bmesh.new()
+        bmesh.ops.create_icosphere(bm_e, subdivisions=3, radius=0.0112, matrix=Matrix.Translation(ec))
+        eo = make_mesh_obj(f"Feeder_Eye_{tag.upper()}", bm_e, mat=mat_eye_white, col_name=col, smooth=True)
+        eo.data.materials.append(mat_eye_iris)
+        for poly in eo.data.polygons:
+            if (poly.center - ec).normalized().y < -0.76:
+                poly.material_index = 1
+        parent_to_bone(eo, "Head")
+
+        sx = 1.0 if tag == "l" else -1.0
+        bm_br = bmesh.new()
+        for k in range(7):
+            u = (k / 6.0) - 0.5
+            bx = ec.x + sx * (u * 0.032 + 0.003)
+            by = ul.y + 0.006 + 0.008 * (u ** 2)
+            bz = ul.z + 0.014 + 0.004 * (1.0 - (u * 2) ** 2)
+            rad = 0.0026 * (1.0 - 0.45 * abs(u))
+            bmesh.ops.create_icosphere(bm_br, subdivisions=1, radius=rad, matrix=Matrix.Translation((bx, by, bz)))
+        br_o = make_mesh_obj(f"Feeder_Brow_{tag.upper()}", bm_br, mat=mat_hair, col_name=col, smooth=True)
+        parent_to_bone(br_o, "Head")
+
+    # Short Natural Sculpted Men's Hair Cap (natural lower forehead hairline & sideburns, textured crown)
+    hc = (p_head + p_head2) * 0.5 + Vector((0.0, 0.004, -0.006))
+    bm_mh = bmesh.new()
+    bmesh.ops.create_icosphere(bm_mh, subdivisions=4, radius=1.0)
+    for v in bm_mh.verts:
+        p = Vector((v.co.x * 0.095, v.co.y * 0.115, v.co.z * 0.112))
+        if p.y < -0.056 and p.z < 0.030:
+            p.y = -0.056 + 0.014 * (abs(p.x) / 0.095)
+        if p.z < -0.068 and p.y < 0.025:
+            p.z = -0.068
+        if p.z > 0.030:
+            p.z += 0.014 * ((p.z - 0.030) / 0.082)
+        p += Vector((0.0, 0.0025 * math.sin(p.x * 130 + p.z * 90), 0.0025 * math.cos(p.y * 115)))
+        v.co = hc + p
+    fh_obj = make_mesh_obj("Feeder_Hair_Short", bm_mh, mat=mat_hair, col_name=col, smooth=True)
+    parent_to_bone(fh_obj, "Head")
+
+    # Grounded Workshop Shoes (soles flush at Z = 0.000!)
+    for s, tag in (("L", "l"), ("R", "r")):
+        p_an = jpt(f"joint-{tag}-ankle")
+        p_f2 = jpt(f"joint-{tag}-foot-2")
+        fc = Vector((p_an.x, (p_an.y + p_f2.y) * 0.5 - 0.01, 0.022))
+        bm_sh = bmesh.new()
+        bmesh.ops.create_cube(bm_sh, size=1.0, matrix=Matrix.Translation(fc) @ Matrix.Diagonal((0.098, 0.255, 0.044, 1.0)))
+        bmesh.ops.bevel(bm_sh, geom=list(bm_sh.edges), offset=0.012, segments=2, affect='EDGES', clamp_overlap=True)
+        sho = make_mesh_obj(f"Feeder_Shoe_{s}", bm_sh, mat=mat_shoes, col_name=col, smooth=True)
+        parent_to_bone(sho, f"Foot.{s}")
+
+    # Place standing feeder cleanly at FEEDER_POS facing ~24 deg toward hopper & camera (3/4 front hero readability!)
+    rig.location = FEEDER_POS.copy()
+    rig.rotation_euler = (0.0, 0.0, math.radians(24.0))
+    bpy.context.view_layer.update()
+
+    # Build Realistic Galvanized Steel Grain Scoop / Mug + Golden Maize Fill LOCKED TO HAND.R (ZERO detachment!)
+    mat_scoop = make_cnc_steel_mat("MAT_FeederGalvScoop", heat_patina=False)
+    bm_sc = bmesh.new()
+    segs_s = 24
+    r1_o, r2_o, h_sc = 0.056, 0.068, 0.125
+    prof_s = [
+        (0.001, 0.002), (r1_o, 0.002), (r2_o, h_sc),
+        (r2_o - 0.004, h_sc), (r1_o - 0.004, 0.006), (0.001, 0.006)
+    ]
+    sv_rings = []
+    for rad, z in prof_s:
+        sv_rings.append([bm_sc.verts.new((rad * math.cos(j * math.tau / segs_s), rad * math.sin(j * math.tau / segs_s), z)) for j in range(segs_s)])
+    for i in range(len(prof_s) - 1):
+        for j in range(segs_s):
+            jn = (j + 1) % segs_s
+            bm_sc.faces.new((sv_rings[i][j], sv_rings[i][jn], sv_rings[i + 1][jn], sv_rings[i + 1][j]))
+    # Ergonomic handle on -X side of mug centered at origin so Hand.R grips handle directly!
+    bmesh.ops.create_cube(bm_sc, size=1.0, matrix=Matrix.Translation((-0.088, 0.0, 0.066)) @ Matrix.Diagonal((0.014, 0.018, 0.082, 1.0)))
+    bmesh.ops.create_cube(bm_sc, size=1.0, matrix=Matrix.Translation((-0.074, 0.0, 0.100)) @ Matrix.Diagonal((0.032, 0.018, 0.014, 1.0)))
+    bmesh.ops.create_cube(bm_sc, size=1.0, matrix=Matrix.Translation((-0.072, 0.0, 0.032)) @ Matrix.Diagonal((0.032, 0.018, 0.014, 1.0)))
+    # Shift scoop geometry so handle center sits right at local (0, 0, 0) where fingers wrap!
+    for v in bm_sc.verts:
+        v.co += Vector((0.088, 0.0, -0.066))
+    scoop_obj = make_mesh_obj("Feeder_Maize_Scoop", bm_sc, mat=mat_scoop, col_name=col, smooth=True)
+
+    # Heaped golden raw maize inside the scoop!
+    bm_sm = bmesh.new()
+    bmesh.ops.create_icosphere(bm_sm, subdivisions=3, radius=0.058, matrix=Matrix.Translation((0.088, 0.0, 0.032)) @ Matrix.Diagonal((1.0, 1.0, 0.42, 1.0)))
+    scoop_maize = make_mesh_obj("Feeder_Scoop_MaizeFill", bm_sm, mat=mat_maize, col_name=col, smooth=True)
+    scoop_maize.parent = scoop_obj
+
+    # Attach scoop directly to Hand.R bone in rest space so it NEVER detaches from his hand!
+    scoop_obj.parent = rig
+    scoop_obj.parent_type = 'BONE'
+    scoop_obj.parent_bone = "Hand.R"
+    scoop_obj.location = Vector((0.0, -0.015, 0.025))
+    scoop_obj.rotation_euler = (math.radians(90), math.radians(15), math.radians(-10))
+
+    # 2-Bone IK Targets & LOW Natural Elbow Poles (elbows drop DOWN beside waist/ribs, NEVER up near ears!)
+    ik_r = bpy.data.objects.new("IK_Feeder_Hand_R", None)
+    ik_r.empty_display_type = 'SPHERE'
+    ik_r.empty_display_size = 0.025
+    link_col(ik_r, col)
+
+    ik_l = bpy.data.objects.new("IK_Feeder_Hand_L", None)
+    ik_l.empty_display_type = 'SPHERE'
+    ik_l.empty_display_size = 0.025
+    link_col(ik_l, col)
+
+    # Place poles LOW and slightly BACK/OUTSIDE his ribs so both elbows hang naturally downward!
+    pole_r = bpy.data.objects.new("IK_Feeder_Pole_R", None)
+    pole_r.location = FEEDER_POS + Vector((-0.52, 0.14, 0.72))
+    link_col(pole_r, col)
+
+    pole_l = bpy.data.objects.new("IK_Feeder_Pole_L", None)
+    pole_l.location = FEEDER_POS + Vector((0.52, 0.14, 0.72))
+    link_col(pole_l, col)
+
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='POSE')
+    pb = rig.pose.bones
+    for b in pb:
+        b.rotation_mode = 'XYZ'
+
+    pb["Shoulder.L"].rotation_euler = (math.radians(4), 0, math.radians(-4))
+    pb["Shoulder.R"].rotation_euler = (math.radians(4), 0, math.radians(4))
+
+    # Pole angles calibrated so BOTH elbows point directly toward low ribs poles (zero upward elbow flip!)
+    for side, tgt, pole, pang in (
+        ("L", ik_l, pole_l, math.radians(130)),
+        ("R", ik_r, pole_r, math.radians(50)),
+    ):
+        c_ik = pb[f"ForeArm.{side}"].constraints.new('IK')
+        c_ik.target = tgt
+        c_ik.pole_target = pole
+        c_ik.pole_angle = pang
+        c_ik.chain_count = 2
+
+    # Natural finger grip wrapped tightly around scoop handle (Right Hand) & relaxed steadying left hand!
+    for fi in range(1, 6):
+        angs_r = (32, 42, 34) if fi == 1 else (62, 78, 56)
+        angs_l = (16, 20, 14) if fi == 1 else (28, 36, 24)
+        for pi in range(1, 4):
+            pb[f"F{fi}_{pi}.R"].rotation_euler = (math.radians(angs_r[pi - 1]), 0.0, 0.0)
+            pb[f"F{fi}_{pi}.L"].rotation_euler = (math.radians(angs_l[pi - 1]), 0.0, 0.0)
+
+    pel_inv = rig.data.bones["Pelvis"].matrix_local.to_3x3().inverted()
+
+    # 2 Full 96-frame Scoop-and-Pour Loops across 192 frames!
+    # Includes real knee bend + hip crouch when scooping from Maize_SupplyTub_Blue so hand reaches naturally!
+    for loop_i in range(2):
+        f0 = loop_i * 96 + 1
+        pose_keys = [
+            # (df, pel_dz, knee_bend, sp_x, sp_z, hd_x, hd_z, wrist_r_deg, scoop_tilt_deg)
+            ( 0,  0.00,  6,  8, -4, 18, -6, (-15,  42,  10), ( 78,  45, -18)),  # Pouring steadily into hopper!
+            (30,  0.00,  6, 10, -5, 22, -6, (-18,  48,  12), ( 72,  54, -22)),  # Hero frame 30: tilted scoop pouring into hopper!
+            (42,  0.00,  6,  9, -4, 20, -4, (-14,  38,  10), ( 82,  36, -16)),  # Finishing pour
+            (58, -0.10, 26, 20, -24, 22, -16, ( 10, -10,   0), ( 95, -12,  10)), # Bending smoothly toward Maize_SupplyTub_Blue on stool!
+            (68, -0.14, 34, 24, -28, 24, -18, ( 14, -16,   0), (100, -18,  14)), # Ergonomic scoop directly inside elevated blue maize tub!
+            (84, -0.02,  8, 10, -8, 18, -8, (  0,  10,   4), ( 88,   6,  -6)),  # Lifting full scoop back over hopper
+            (95,  0.00,  6,  8, -4, 18, -6, (-15,  42,  10), ( 78,  45, -18)),  # Seamless loop!
+        ]
+        for df, pdz, kb, sp_x, sp_z, hd_x, hd_z, wr_r, sc_rot in pose_keys:
+            fr = min(TOTAL_FRAMES, f0 + df)
+            pb["Pelvis"].location = pel_inv @ Vector((0.0, 0.0, pdz))
+            pb["Pelvis"].keyframe_insert("location", frame=fr)
+            pb["Thigh.L"].rotation_euler = (math.radians(-kb * 0.65), 0, math.radians(6))
+            pb["Thigh.R"].rotation_euler = (math.radians(-kb * 0.65), 0, math.radians(-6))
+            pb["Shin.L"].rotation_euler  = (math.radians(kb), 0, 0)
+            pb["Shin.R"].rotation_euler  = (math.radians(kb), 0, 0)
+            pb["Foot.L"].rotation_euler  = (math.radians(-kb * 0.35), 0, math.radians(4))
+            pb["Foot.R"].rotation_euler  = (math.radians(-kb * 0.35), 0, math.radians(-4))
+            for bn in ("Thigh.L", "Thigh.R", "Shin.L", "Shin.R", "Foot.L", "Foot.R"):
+                pb[bn].keyframe_insert("rotation_euler", frame=fr)
+
+            pb["Spine2"].rotation_euler = (math.radians(sp_x * 0.55), 0, math.radians(sp_z * 0.55))
+            pb["Spine3"].rotation_euler = (math.radians(sp_x * 0.45), 0, math.radians(sp_z * 0.45))
+            pb["Head"].rotation_euler   = (math.radians(hd_x), 0, math.radians(hd_z))
+            pb["Hand.R"].rotation_euler = tuple(math.radians(a) for a in wr_r)
+            for bn in ("Spine2", "Spine3", "Head", "Hand.R"):
+                pb[bn].keyframe_insert("rotation_euler", frame=fr)
+
+            scoop_obj.rotation_euler = tuple(math.radians(a) for a in sc_rot)
+            scoop_obj.keyframe_insert("rotation_euler", frame=fr)
+
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    # Keyframe IK Hands (Right hand holds scoop cleanly over hopper / down into tub; Left hand steadies naturally!)
+    for loop_i in range(2):
+        f0 = loop_i * 96 + 1
+        hand_keys = [
+            # (df, r_hand_pos, l_hand_pos)
+            ( 0, (-0.11, 0.43, 1.19), ( 0.04, 0.58, 1.05)),
+            (30, (-0.10, 0.42, 1.18), ( 0.04, 0.58, 1.04)),
+            (42, (-0.11, 0.43, 1.19), ( 0.04, 0.59, 1.05)),
+            (58, (-0.49, 0.78, 0.74), (-0.12, 0.74, 0.88)),
+            (68, (-0.56, 0.81, 0.62), (-0.14, 0.74, 0.84)),
+            (84, (-0.28, 0.60, 1.14), (-0.01, 0.64, 1.04)),
+            (95, (-0.11, 0.43, 1.19), ( 0.04, 0.58, 1.05)),
+        ]
+        for df, hr, hl in hand_keys:
+            fr = min(TOTAL_FRAMES, f0 + df)
+            ik_r.location = Vector(hr)
+            ik_r.keyframe_insert("location", frame=fr)
+            ik_l.location = Vector(hl)
+            ik_l.keyframe_insert("location", frame=fr)
+
+    print("SECOND_OPERATOR_HOPPER_FEEDER_OK (Standing Nepali Helper + Bone-Locked Scoop + Natural IK + Poly Haven PBR!)", flush=True)
+
+
 # ---------------------------------------------------------------------------
 # 6. Blender Guru Motivated Daylight Lighting + Single Clean DSLR Camera!
 # ---------------------------------------------------------------------------
@@ -2557,7 +3232,10 @@ def setup_blender_guru_lighting_and_camera():
     scene.cycles.diffuse_bounces = 4
     scene.cycles.glossy_bounces = 5
     scene.cycles.transparent_max_bounces = 12
-    scene.cycles.blur_glossy = 0.75
+    scene.cycles.volume_bounces = 0
+    scene.cycles.volume_step_rate = 1.5
+    scene.cycles.volume_max_steps = 64
+    scene.cycles.blur_glossy = 0.65
     scene.cycles.sample_clamp_indirect = 10.0
 
     scene.view_settings.view_transform = 'AgX'
@@ -2565,7 +3243,7 @@ def setup_blender_guru_lighting_and_camera():
         scene.view_settings.look = 'AgX - Medium High Contrast'
     except Exception:
         pass
-    scene.view_settings.exposure = 0.15
+    scene.view_settings.exposure = 0.12
 
     # Bright outdoor sky/HDRI seen through the real workshop window!
     world = bpy.data.worlds.new("NepaliMorningSky")
@@ -2605,21 +3283,79 @@ def setup_blender_guru_lighting_and_camera():
 
     # 1. Crisp Bright Natural Morning Sunlight pouring through the 3D outdoor trees & window!
     ld_sun = bpy.data.lights.new("LGT_MorningSun", 'SUN')
-    ld_sun.energy = 6.0
+    ld_sun.energy = 5.4
     ld_sun.angle = math.radians(1.5)
     if hasattr(ld_sun, "use_temperature"):
         ld_sun.use_temperature = True
-        ld_sun.temperature = 5200
+        ld_sun.temperature = 5150
     sun_ob = bpy.data.objects.new("LGT_MorningSun", ld_sun)
     link_col(sun_ob, "Lights")
     sun_ob.rotation_euler = (math.radians(52), math.radians(14), math.radians(150))
 
+    # 1b. Motivated Volumetric Sunbeam Spot Light pouring diagonally through open window -> clean golden god rays (NO blown-out floor hotspot!)
+    ld_vb = bpy.data.lights.new("LGT_Volumetric_SunBeam", 'SPOT')
+    ld_vb.energy = 2800.0
+    ld_vb.spot_size = math.radians(34.0)
+    ld_vb.spot_blend = 0.48
+    ld_vb.shadow_soft_size = 0.08
+    if hasattr(ld_vb, "use_temperature"):
+        ld_vb.use_temperature = True
+        ld_vb.temperature = 4850
+    vb_ob = bpy.data.objects.new("LGT_Volumetric_SunBeam", ld_vb)
+    link_col(vb_ob, "Lights")
+    vb_ob.location = Vector((0.62, 3.45, 3.05))
+    vb_ob.rotation_euler = (Vector((0.55, 0.35, 0.92)) - vb_ob.location).to_track_quat('-Z', 'Y').to_euler()
+
     # 2. Bright Natural Cool-Daylight Window Portal Light (illuminates painted white walls & wood floor!)
-    add_area("LGT_WindowSky", (0.84, ROOM_Y1 - 0.06, 1.56), (0.95, 0.05, 0.55), 140.0, 1.18, 1.32, kelvin=6000, spread=90)
+    add_area("LGT_WindowSky", (0.84, ROOM_Y1 - 0.06, 1.56), (0.95, 0.05, 0.55), 110.0, 1.18, 1.32, kelvin=6100, spread=90)
     # 3. Soft Daylight Room Bounce inside 13ft x 15ft room (front wall bounce, keeps extruder metallic paint gleaming!)
-    add_area("LGT_DoorDaylight", (-0.55, ROOM_Y0 + 0.35, 1.65), (0.95, 0.25, 0.65), 75.0, 1.30, 1.60, kelvin=5600, spread=95)
-    # 4. Subtle Overhead Ambient Bounce under 10ft Ceiling
-    add_area("LGT_RoofBounce", (0.95, -0.45, ROOM_HGT_Z - 0.25), (0.95, 0.15, 0.55), 38.0, 1.80, 0.80, kelvin=5300, spread=110)
+    add_area("LGT_DoorDaylight", (-0.55, ROOM_Y0 + 0.35, 1.65), (0.70, 0.35, 0.85), 68.0, 1.30, 1.60, kelvin=5600, spread=95)
+    # 4. Overhead Workshop LED Tube Practical Fill under 10ft Ceiling
+    add_area("LGT_RoofBounce", (0.84, 0.45, ROOM_HGT_Z - 0.28), (0.84, 0.25, 0.65), 34.0, 1.20, 0.14, kelvin=4600, spread=115)
+
+    # 5. VOLUMETRIC LIGHT DOMAIN (Delicate Sunbeam Dust Volume keeping Outdoor Trees 100% Crystal-Clear!)
+    mat_vol = bpy.data.materials.new("MAT_VolumetricSunbeams")
+    mat_vol.use_nodes = True
+    nt_v = mat_vol.node_tree
+    nt_v.nodes.clear()
+    v_out = nt_v.nodes.new("ShaderNodeOutputMaterial")
+    v_sc = nt_v.nodes.new("ShaderNodeVolumeScatter")
+    v_sc.inputs["Color"].default_value = (1.0, 0.94, 0.82, 1.0)
+    v_sc.inputs["Anisotropy"].default_value = 0.78
+    tc_v = nt_v.nodes.new("ShaderNodeTexCoord")
+    n_v = nt_v.nodes.new("ShaderNodeTexNoise")
+    n_v.inputs["Scale"].default_value = 1.8
+    n_v.inputs["Detail"].default_value = 3.0
+    nt_v.links.new(tc_v.outputs["Object"], n_v.inputs["Vector"])
+    mr_v = nt_v.nodes.new("ShaderNodeMapRange")
+    mr_v.inputs["To Min"].default_value = 0.0042
+    mr_v.inputs["To Max"].default_value = 0.0092
+    nt_v.links.new(n_v.outputs["Fac"], mr_v.inputs["Value"])
+    nt_v.links.new(mr_v.outputs["Result"], v_sc.inputs["Density"])
+    nt_v.links.new(v_sc.outputs["Volume"], v_out.inputs["Volume"])
+
+    bm_vb = bmesh.new()
+    bmesh.ops.create_cube(bm_vb, size=1.0, matrix=Matrix.Translation((0.68, 0.18, 1.52)) @ Matrix.Diagonal((3.10, 1.80, 2.15, 1.0)))
+    vol_box = make_mesh_obj("Workshop_Volumetric_Sunbeams", bm_vb, mat=mat_vol, col_name="Lights", smooth=False)
+    vol_box.display_type = 'WIRE'
+
+    # 6. TRUE PLANAR REFLECTION PROBES (EEVEE/Viewport + Cycles Varnished Wood & Stainless Tray!)
+    lp_fl_d = bpy.data.lightprobes.new("Planar_Probe_WoodFloor", 'PLANE')
+    lp_fl_d.influence_distance = 0.45
+    lp_fl_d.clip_start = 0.005
+    lp_fl = bpy.data.objects.new("Planar_Probe_WoodFloor", lp_fl_d)
+    lp_fl.location = Vector((0.85, -0.35, 0.004))
+    lp_fl.scale = Vector((2.2, 1.8, 1.0))
+    link_col(lp_fl, "Lights")
+
+    lp_wg_d = bpy.data.lightprobes.new("Planar_Probe_WindowGlass", 'PLANE')
+    lp_wg_d.influence_distance = 0.25
+    lp_wg_d.clip_start = 0.005
+    lp_wg = bpy.data.objects.new("Planar_Probe_WindowGlass", lp_wg_d)
+    lp_wg.location = Vector((0.84, ROOM_Y1 + 0.07, 1.56))
+    lp_wg.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    lp_wg.scale = Vector((0.72, 0.78, 1.0))
+    link_col(lp_wg, "Lights")
 
     # Single Clean DSLR Camera INSIDE the exact 13ft x 15ft x 10ft room (CAM_Hero_3Q, 25mm wide-normal DSLR!)
     cd = bpy.data.cameras.new("CAM_Hero_3Q")
@@ -2647,29 +3383,66 @@ def setup_blender_guru_lighting_and_camera():
     link_col(cam, "Cameras")
     scene.camera = cam
 
-    # Blender 5.3 Compositor (subtle Fog Glow on sunlit window + micro Lens Dispersion!)
+    # Blender 5.3 Compositor: Emissive Bloom (Fog Glow) + 3-Way Cinematic AgX Color Grading + Subtle Vignette & Lens Dispersion!
     if hasattr(scene, "compositing_node_group"):
         tree = bpy.data.node_groups.new("WorkshopPost_53", "CompositorNodeTree")
         scene.compositing_node_group = tree
         tree.interface.new_socket("Image", in_out='OUTPUT', socket_type='NodeSocketColor')
+
         rl = tree.nodes.new("CompositorNodeRLayers")
+
+        # 1. Emissive Bloom (Fog Glow tuned strictly above diffuse sky/window so LEDs & metal highlights bloom crisply while outdoor trees stay vivid!)
         gl = tree.nodes.new("CompositorNodeGlare")
-        for nm, val in (("Type", "Fog Glow"), ("Quality", "High"), ("Threshold", 2.8), ("Strength", 0.08), ("Size", 0.45)):
+        for nm, val in (("Type", "Fog Glow"), ("Quality", "High"), ("Threshold", 2.60), ("Smoothness", 0.22), ("Strength", 0.24), ("Size", 0.58)):
             if nm in gl.inputs:
                 try:
                     gl.inputs[nm].default_value = val
                 except Exception:
                     pass
+
+        # 2. Cinematic 3-Way Color Grading (Cool-slate shadow depth + Warm sunlit golden highlights!)
+        cb = tree.nodes.new("CompositorNodeColorBalance")
+        cb.inputs["Type"].default_value = "Lift/Gamma/Gain"
+        cb.inputs["Factor"].default_value = 0.85
+        cb.inputs[4].default_value = (0.976, 0.992, 1.022, 1.0)  # Lift (subtle cool shadows)
+        cb.inputs[6].default_value = (1.012, 1.002, 0.986, 1.0)  # Gamma (natural warm midtones)
+        cb.inputs[8].default_value = (1.048, 1.012, 0.952, 1.0)  # Gain (golden sunlight highlights)
+
+        # 3. Tasteful Filmic Saturation Polish
+        hs = tree.nodes.new("CompositorNodeHueSat")
+        hs.inputs["Hue"].default_value = 0.5
+        hs.inputs["Saturation"].default_value = 1.06
+        hs.inputs["Value"].default_value = 1.01
+
+        # 4. Subtle Optical Lens Dispersion
         ld = tree.nodes.new("CompositorNodeLensdist")
-        for nm, val in (("Dispersion", 0.0025), ("Distortion", 0.0)):
+        for nm, val in (("Dispersion", 0.0026), ("Distortion", 0.0)):
             if nm in ld.inputs:
                 ld.inputs[nm].default_value = val
         if hasattr(ld, "use_fit"):
             ld.use_fit = True
+
+        # 5. Soft Natural Cinematic Vignette framing the sunlit workshop!
+        em = tree.nodes.new("CompositorNodeEllipseMask")
+        em.inputs["Position"].default_value = (0.5, 0.5)
+        em.inputs["Size"].default_value = (0.86, 0.82)
+        bl = tree.nodes.new("CompositorNodeBlur")
+        bl.inputs["Type"].default_value = "Gaussian"
+        bl.inputs["Size"].default_value = (220.0, 180.0)
+        mx_v = tree.nodes.new("ShaderNodeMix")
+        mx_v.data_type = 'RGBA'
+        mx_v.blend_type = 'MULTIPLY'
+        mx_v.inputs["Factor"].default_value = 0.14
+
         out_n = tree.nodes.new("NodeGroupOutput")
         tree.links.new(rl.outputs["Image"], gl.inputs["Image"])
-        tree.links.new(gl.outputs["Image"], ld.inputs["Image"])
-        tree.links.new(ld.outputs["Image"], out_n.inputs[0])
+        tree.links.new(gl.outputs["Image"], cb.inputs["Image"])
+        tree.links.new(cb.outputs["Image"], hs.inputs["Image"])
+        tree.links.new(hs.outputs["Image"], ld.inputs["Image"])
+        tree.links.new(em.outputs["Mask"], bl.inputs["Image"])
+        tree.links.new(ld.outputs["Image"], mx_v.inputs["A"])
+        tree.links.new(bl.outputs["Image"], mx_v.inputs["B"])
+        tree.links.new(mx_v.outputs["Result"], out_n.inputs[0])
 
 
 def build_procedural_instancing(mat_maize, mat_puff):
@@ -2944,10 +3717,13 @@ def verify_scene_physics():
                 violations.append(f"{o.name}: vertical pipe inside packing bag!")
 
     inst_count = sum(1 for di in deps.object_instances if di.is_instance)
+    planar_probes = [o.name for o in bpy.data.objects if o.type == 'LIGHT_PROBE' and o.data.type == 'PLANE']
+    has_vol = bpy.data.objects.get("Workshop_Volumetric_Sunbeams") is not None
+    has_feeder = bpy.data.objects.get("ARM_Operator_Feeder") is not None
     if violations:
         print("PHYSICS_AUDIT_FAIL:", violations, flush=True)
         raise RuntimeError(f"Physics violations detected: {violations}")
-    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room, live_GN_instances={inst_count}!", flush=True)
+    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room, live_GN_instances={inst_count}, feeder={has_feeder}, planar_probes={len(planar_probes)}, volumetric={has_vol}!", flush=True)
 
 
 def main():
@@ -2962,6 +3738,7 @@ def main():
     build_nepali_workshop_room(mat_maize, mat_puff)
     build_maize_and_dhungro_animation(mat_maize, mat_puff)
     build_chair_and_real_operator()
+    build_hopper_feeder_operator(mat_maize)
     build_procedural_instancing(mat_maize, mat_puff)
     setup_blender_guru_lighting_and_camera()
 
