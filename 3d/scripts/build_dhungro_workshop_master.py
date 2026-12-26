@@ -489,6 +489,7 @@ def make_plaster_wall_mat():
         nm.inputs["Strength"].default_value = 0.45
         nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    attach_fresnel_rim_and_noise(m, rim_tint=(0.98, 0.96, 0.92), rim_strength=0.12, rim_ior=1.48, noise_scale=28.0, rough_mod=0.06)
     return m
 
 
@@ -652,8 +653,79 @@ def make_wood_floor_mat():
     return m
 
 
-def make_pbr_plastic_scuffed(name, srgb_col, rmin=0.18, rmax=0.44, coat=0.38):
-    """Full multi-map PBR workshop plastic using scanned 2K scuff roughness + micro-normal maps!"""
+def attach_fresnel_rim_and_noise(mat, rim_tint=(1.0, 0.94, 0.84), rim_strength=0.14, rim_ior=1.45,
+                                 noise_scale=42.0, rough_mod=0.08):
+    """
+    Injects physical grazing Fresnel Rim highlight + multi-octave Procedural fBM Noise roughness breakup
+    into any Principled BSDF material without overwriting its existing Normal/Roughness/BaseColor maps!
+    """
+    if not mat or not mat.use_nodes:
+        return mat
+    nt = mat.node_tree
+    bs = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if bs is None:
+        return mat
+
+    # 1. Procedural fBM Noise roughness micro-variation (modulates existing roughness map or value!)
+    if rough_mod > 0.0 and "Roughness" in bs.inputs:
+        r_inp = bs.inputs["Roughness"]
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        nf = nt.nodes.new("ShaderNodeTexNoise")
+        nf.inputs["Scale"].default_value = noise_scale
+        nf.inputs["Detail"].default_value = 8.0
+        nf.inputs["Roughness"].default_value = 0.58
+        nt.links.new(tc.outputs["Object"], nf.inputs["Vector"])
+
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["To Min"].default_value = -rough_mod
+        mr.inputs["To Max"].default_value = rough_mod
+        nt.links.new(nf.outputs["Fac"], mr.inputs["Value"])
+
+        add_r = nt.nodes.new("ShaderNodeMath")
+        add_r.operation = 'ADD'
+        add_r.use_clamp = True
+        if r_inp.is_linked:
+            src_sock = r_inp.links[0].from_socket
+            nt.links.remove(r_inp.links[0])
+            nt.links.new(src_sock, add_r.inputs[0])
+        else:
+            add_r.inputs[0].default_value = r_inp.default_value
+        nt.links.new(mr.outputs["Result"], add_r.inputs[1])
+        nt.links.new(add_r.outputs["Value"], r_inp)
+
+    # 2. Physical Fresnel Rim Grazing Highlight (subtle sunlit silhouette separation!)
+    if rim_strength > 0.0 and "Base Color" in bs.inputs:
+        bc_inp = bs.inputs["Base Color"]
+        fr = nt.nodes.new("ShaderNodeFresnel")
+        fr.inputs["IOR"].default_value = rim_ior
+        pw = nt.nodes.new("ShaderNodeMath")
+        pw.operation = 'POWER'
+        pw.inputs[1].default_value = 2.4
+        nt.links.new(fr.outputs["Fac"], pw.inputs[0])
+
+        mul_f = nt.nodes.new("ShaderNodeMath")
+        mul_f.operation = 'MULTIPLY'
+        mul_f.use_clamp = True
+        mul_f.inputs[1].default_value = rim_strength
+        nt.links.new(pw.outputs["Value"], mul_f.inputs[0])
+
+        mx_r = nt.nodes.new("ShaderNodeMix")
+        mx_r.data_type = 'RGBA'
+        mx_r.blend_type = 'MIX'
+        mx_r.inputs["B"].default_value = srgb_to_lin(rim_tint)
+        nt.links.new(mul_f.outputs["Value"], mx_r.inputs["Factor"])
+        if bc_inp.is_linked:
+            src_bc = bc_inp.links[0].from_socket
+            nt.links.remove(bc_inp.links[0])
+            nt.links.new(src_bc, mx_r.inputs["A"])
+        else:
+            mx_r.inputs["A"].default_value = bc_inp.default_value
+        nt.links.new(mx_r.outputs["Result"], bc_inp)
+    return mat
+
+
+def make_pbr_plastic_scuffed(name, srgb_col, rmin=0.18, rmax=0.44, coat=0.38, sss=0.14):
+    """Full multi-map PBR workshop plastic using scanned 2K scuff roughness + micro-normal + AO + subtle plastic SSS!"""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -662,6 +734,10 @@ def make_pbr_plastic_scuffed(name, srgb_col, rmin=0.18, rmax=0.44, coat=0.38):
     set_input(bs, "Specular IOR Level", 0.52)
     set_input(bs, "Coat Weight", coat)
     set_input(bs, "Coat Roughness", 0.14)
+    if sss > 0.0:
+        set_input(bs, "Subsurface Weight", sss)
+        set_input(bs, "Subsurface Scale", 0.008)
+        set_input(bs, "Subsurface Radius", (0.85, 0.85, 0.85))
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
@@ -705,6 +781,7 @@ def make_pbr_plastic_scuffed(name, srgb_col, rmin=0.18, rmax=0.44, coat=0.38):
         nm.inputs["Strength"].default_value = 0.45
         nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    attach_fresnel_rim_and_noise(m, rim_tint=(0.98, 0.96, 0.92), rim_strength=0.12, rim_ior=1.48, noise_scale=28.0, rough_mod=0.06)
     return m
 
 
@@ -780,6 +857,7 @@ def make_pbr_fabric_ph(name, tex_prefix, tint_srgb=(1.0, 1.0, 1.0), scale=2.4, r
         nm.inputs["Strength"].default_value = nor_str
         nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    attach_fresnel_rim_and_noise(m, rim_tint=(1.0, 0.94, 0.85), rim_strength=0.18, rim_ior=1.40, noise_scale=36.0, rough_mod=0.05)
     return m
 
 
@@ -968,16 +1046,16 @@ def make_pbr_simple(name, srgb_col, rmin=0.45, rmax=0.72, met=0.0, sss=0.0,
 
 
 def make_dhungro_puff_mat():
-    """Authentic butter-maize yellow Nepali dhungro corn puff shader (matching 11.32.50 AM!)."""
+    """Authentic butter-maize yellow Nepali dhungro corn puff shader with SSS, multi-octave procedural noise & Fresnel rim!"""
     m = bpy.data.materials.new("MAT_DhungroCornPuff")
     m.use_nodes = True
     nt = m.node_tree
     bs = nt.nodes["Principled BSDF"]
     set_input(bs, "Metallic", 0.0)
-    set_input(bs, "Subsurface Weight", 0.28)
-    set_input(bs, "Subsurface Scale", 0.006)
+    set_input(bs, "Subsurface Weight", 0.34)
+    set_input(bs, "Subsurface Scale", 0.008)
     set_input(bs, "Subsurface Radius", (1.0, 0.78, 0.22))
-    set_input(bs, "Specular IOR Level", 0.30)
+    set_input(bs, "Specular IOR Level", 0.32)
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     vor = nt.nodes.new("ShaderNodeTexVoronoi")
@@ -1014,6 +1092,7 @@ def make_dhungro_puff_mat():
     nt.links.new(n.outputs["Fac"], b2.inputs["Height"])
     nt.links.new(b1.outputs["Normal"], b2.inputs["Normal"])
     nt.links.new(b2.outputs["Normal"], bs.inputs["Normal"])
+    attach_fresnel_rim_and_noise(m, rim_tint=(1.0, 0.92, 0.62), rim_strength=0.16, rim_ior=1.42, noise_scale=55.0, rough_mod=0.07)
     return m
 
 
@@ -1022,8 +1101,9 @@ def make_maize_grits_mat():
     m.use_nodes = True
     nt = m.node_tree
     bs = nt.nodes["Principled BSDF"]
-    set_input(bs, "Subsurface Weight", 0.22)
-    set_input(bs, "Subsurface Scale", 0.004)
+    set_input(bs, "Subsurface Weight", 0.26)
+    set_input(bs, "Subsurface Scale", 0.005)
+    set_input(bs, "Subsurface Radius", (1.0, 0.72, 0.14))
     set_input(bs, "Coat Weight", 0.22)
     set_input(bs, "Coat Roughness", 0.28)
     tc = nt.nodes.new("ShaderNodeTexCoord")
@@ -1289,14 +1369,18 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         set_input(bs_led, "Emission Color", (1.0, 0.14, 0.05, 1.0))
         set_input(bs_led, "Emission Strength", 6.0)
 
-    # 1. Exact 15ft x 13ft Worn Wood Floor (wood_floor_worn, Z = 0.000m, ZERO carpet!)
+    # 1. Exact 15ft x 13ft Worn Wood Floor (wood_floor_worn, Z = 0.000m, ZERO carpet!) + Cycles Shadow Caustics Receiver!
     bm_fl = bmesh.new()
     v0 = bm_fl.verts.new((ROOM_X0 - 0.05, ROOM_Y0 - 0.05, 0.0))
     v1 = bm_fl.verts.new((ROOM_X1 + 0.05, ROOM_Y0 - 0.05, 0.0))
     v2 = bm_fl.verts.new((ROOM_X1 + 0.05, ROOM_Y1 + 0.05, 0.0))
     v3 = bm_fl.verts.new((ROOM_X0 - 0.05, ROOM_Y1 + 0.05, 0.0))
     bm_fl.faces.new((v0, v1, v2, v3))
-    make_mesh_obj("Workshop_WoodFloor", bm_fl, mat=mat_wood_floor, col_name=col, smooth=False, uv_scale=1.0)
+    fl_obj = make_mesh_obj("Workshop_WoodFloor", bm_fl, mat=mat_wood_floor, col_name=col, smooth=False, uv_scale=1.0)
+    if hasattr(fl_obj, "cycles") and hasattr(fl_obj.cycles, "is_caustics_receiver"):
+        fl_obj.cycles.is_caustics_receiver = True
+    attach_fresnel_rim_and_noise(mat_wood_floor, rim_tint=(1.0, 0.95, 0.88), rim_strength=0.0, noise_scale=14.0, rough_mod=0.07)
+    attach_fresnel_rim_and_noise(mat_wall, rim_tint=(1.0, 0.98, 0.95), rim_strength=0.0, noise_scale=9.0, rough_mod=0.08)
 
     # 2. Exact 13ft (breadth) x 15ft (length) x 10ft (height = 3.048m) Painted White Walls!
     def add_wall(nm, p0, p1, mat=mat_wall):
@@ -1690,6 +1774,102 @@ def build_nepali_workshop_room(mat_maize, mat_puff):
         lp[uv_l].uv = uv
     sc_led = make_mesh_obj("Weighing_Scale_LED", bm_led, mat=mat_led, col_name=col, smooth=False)
     sc_led.location = sc_pos
+
+    # 5b. SUNLIT WORKSHOP WATER BASIN & CLEAR GLASS WATER JUG (Real Cycles Shadow Caustics + Animated Voronoi Caustic Projection!)
+    water_pos = Vector((0.92, 0.94, 0.0))
+    # Compact rustic wooden low stand (Z=0.0..0.14m) catching golden-cyan water caustics cleanly under the sunlit window!
+    bm_ws = bmesh.new()
+    bmesh.ops.create_cube(bm_ws, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 0.125)) @ Matrix.Diagonal((0.38, 0.32, 0.028, 1.0)))
+    for lx in (-0.15, 0.15):
+        for ly in (-0.12, 0.12):
+            bmesh.ops.create_cube(bm_ws, size=1.0, matrix=Matrix.Translation((lx, ly, 0.056)) @ Matrix.Diagonal((0.034, 0.034, 0.112, 1.0)))
+    bmesh.ops.bevel(bm_ws, geom=list(bm_ws.edges), offset=0.003, segments=1, affect='EDGES', clamp_overlap=True)
+    w_stool = make_mesh_obj("Workshop_Water_Stand", bm_ws, mat=mat_wood_floor, col_name=col, smooth=False)
+    w_stool.location = water_pos
+    if hasattr(w_stool, "cycles") and hasattr(w_stool.cycles, "is_caustics_receiver"):
+        w_stool.cycles.is_caustics_receiver = True
+
+    # Refractive Clear Glass Material (IOR 1.51) + Rippled Water Material (IOR 1.333) with Cycles Caustics Caster!
+    mat_cglass = bpy.data.materials.new("MAT_ClearGlass_Caustic")
+    mat_cglass.use_nodes = True
+    bs_cg = mat_cglass.node_tree.nodes["Principled BSDF"]
+    set_input(bs_cg, "Base Color", (0.96, 0.99, 1.0, 1.0))
+    set_input(bs_cg, "Roughness", 0.015)
+    set_input(bs_cg, "IOR", 1.51)
+    set_input(bs_cg, "Transmission Weight", 0.98)
+
+    mat_water = bpy.data.materials.new("MAT_WorkshopWater_Caustic")
+    mat_water.use_nodes = True
+    nt_w = mat_water.node_tree
+    bs_w = nt_w.nodes["Principled BSDF"]
+    set_input(bs_w, "Base Color", (0.88, 0.97, 1.0, 1.0))
+    set_input(bs_w, "Roughness", 0.012)
+    set_input(bs_w, "IOR", 1.333)
+    set_input(bs_w, "Transmission Weight", 1.0)
+    tc_w = nt_w.nodes.new("ShaderNodeTexCoord")
+    nw1 = nt_w.nodes.new("ShaderNodeTexNoise")
+    nw1.inputs["Scale"].default_value = 32.0
+    nw1.inputs["Detail"].default_value = 5.0
+    nw1.inputs["Roughness"].default_value = 0.45
+    nt_w.links.new(tc_w.outputs["Object"], nw1.inputs["Vector"])
+    bw = nt_w.nodes.new("ShaderNodeBump")
+    bw.inputs["Strength"].default_value = 0.14
+    bw.inputs["Distance"].default_value = 0.004
+    nt_w.links.new(nw1.outputs["Fac"], bw.inputs["Height"])
+    nt_w.links.new(bw.outputs["Normal"], bs_w.inputs["Normal"])
+
+    # Clear Glass Water Bowl (on left side of stand) + Rippled Water Surface inside it!
+    bm_wb = bmesh.new()
+    segs_wb = 32
+    prof_wb = [
+        (0.001, 0.002), (0.075, 0.002), (0.105, 0.095),
+        (0.099, 0.095), (0.070, 0.008), (0.001, 0.008)
+    ]
+    wbr = [[bm_wb.verts.new((r * math.cos(j * math.tau / segs_wb), r * math.sin(j * math.tau / segs_wb), z)) for j in range(segs_wb)] for r, z in prof_wb]
+    for i in range(len(prof_wb) - 1):
+        for j in range(segs_wb):
+            jn = (j + 1) % segs_wb
+            bm_wb.faces.new((wbr[i][j], wbr[i][jn], wbr[i + 1][jn], wbr[i + 1][j]))
+    w_bowl = make_mesh_obj("Workshop_Water_GlassBowl", bm_wb, mat=mat_cglass, col_name=col, smooth=True)
+    w_bowl.location = water_pos + Vector((-0.055, 0.0, 0.139))
+    if hasattr(w_bowl, "cycles") and hasattr(w_bowl.cycles, "is_caustics_caster"):
+        w_bowl.cycles.is_caustics_caster = True
+
+    bm_wsf = bmesh.new()
+    bmesh.ops.create_grid(bm_wsf, x_segments=18, y_segments=18, size=0.092)
+    for v in list(bm_wsf.verts):
+        r = math.hypot(v.co.x, v.co.y)
+        if r > 0.092:
+            v.co.x *= 0.092 / r
+            v.co.y *= 0.092 / r
+        v.co.z = 0.072 + 0.0022 * math.sin(r * 120.0) * math.cos(v.co.x * 55.0)
+    w_surf = make_mesh_obj("Workshop_Water_Surface", bm_wsf, mat=mat_water, col_name=col, smooth=True)
+    w_surf.location = water_pos + Vector((-0.055, 0.0, 0.139))
+    if hasattr(w_surf, "cycles") and hasattr(w_surf.cycles, "is_caustics_caster"):
+        w_surf.cycles.is_caustics_caster = True
+
+    # Clear Glass Drinking Water Jug/Carafe (on right side of stand) catching crisp sunlit refraction & caustics!
+    bm_jg = bmesh.new()
+    prof_jg = [
+        (0.001, 0.002), (0.048, 0.002), (0.058, 0.065), (0.044, 0.155), (0.038, 0.195), (0.044, 0.220),
+        (0.040, 0.220), (0.034, 0.195), (0.040, 0.155), (0.053, 0.065), (0.044, 0.008), (0.001, 0.008)
+    ]
+    jgr = [[bm_jg.verts.new((r * math.cos(j * math.tau / 28), r * math.sin(j * math.tau / 28), z)) for j in range(28)] for r, z in prof_jg]
+    for i in range(len(prof_jg) - 1):
+        for j in range(28):
+            jn = (j + 1) % 28
+            bm_jg.faces.new((jgr[i][j], jgr[i][jn], jgr[i + 1][jn], jgr[i + 1][j]))
+    w_jug = make_mesh_obj("Workshop_Water_GlassJug", bm_jg, mat=mat_cglass, col_name=col, smooth=True)
+    w_jug.location = water_pos + Vector((0.095, 0.01, 0.139))
+    if hasattr(w_jug, "cycles") and hasattr(w_jug.cycles, "is_caustics_caster"):
+        w_jug.cycles.is_caustics_caster = True
+
+    bm_jw = bmesh.new()
+    bmesh.ops.create_cone(bm_jw, cap_ends=True, segments=24, radius1=0.045, radius2=0.042, depth=0.135, matrix=Matrix.Translation((0.0, 0.0, 0.076)))
+    w_jfill = make_mesh_obj("Workshop_Water_JugLiquid", bm_jw, mat=mat_water, col_name=col, smooth=True)
+    w_jfill.location = water_pos + Vector((0.095, 0.01, 0.139))
+    if hasattr(w_jfill, "cycles") and hasattr(w_jfill.cycles, "is_caustics_caster"):
+        w_jfill.cycles.is_caustics_caster = True
 
     # 6. HORIZONTAL Open Translucent Green Polythene Packing Bundle resting flat on wood floor!
     # STRICT PHYSICS: ALL corn puff pipes ALWAYS laid HORIZONTALLY (ZERO vertical sticks, ZERO penetration!)
@@ -2284,9 +2464,12 @@ def build_chair_and_real_operator():
     link_col(body, col)
     shade_smooth(body)
 
-    # REAL Video-Matched Operator Materials: Iconic White Cotton Kurta & Salwar with Blue Rings & Yellow Dots!
-    mat_skin = make_pbr_simple("MAT_HumanSkin_Nepali", (0.58, 0.38, 0.26), 0.44, 0.58, sss=0.36, bump_str=0.022, n_scale=180.0)
-    mat_lips = make_pbr_simple("MAT_HumanLips", (0.48, 0.23, 0.20), 0.30, 0.44, sss=0.38, coat=0.14, bump_str=0.015)
+    # REAL Video-Matched Operator Materials: Iconic White Cotton Kurta & Salwar with Blue Rings & Yellow Dots + Skin SSS & Fresnel Rim!
+    mat_skin = make_pbr_simple("MAT_HumanSkin_Nepali", (0.58, 0.38, 0.26), 0.44, 0.58, sss=0.42, bump_str=0.024, n_scale=180.0)
+    set_input(mat_skin.node_tree.nodes["Principled BSDF"], "Subsurface Scale", 0.012)
+    set_input(mat_skin.node_tree.nodes["Principled BSDF"], "Subsurface Radius", (1.0, 0.35, 0.20))
+    attach_fresnel_rim_and_noise(mat_skin, rim_tint=(1.0, 0.88, 0.74), rim_strength=0.18, rim_ior=1.42, noise_scale=120.0, rough_mod=0.05)
+    mat_lips = make_pbr_simple("MAT_HumanLips", (0.48, 0.23, 0.20), 0.30, 0.44, sss=0.40, coat=0.14, bump_str=0.015)
 
     # White Cotton Kurta/Salwar printed with Bright Sky-Blue Rings & Golden-Yellow Dots (1:1 match to BOTH reference videos!)
     mat_kurta = bpy.data.materials.new("MAT_KurtaBlueYellowPrint")
@@ -2341,6 +2524,7 @@ def build_chair_and_real_operator():
             nm_k.inputs["Strength"].default_value = 0.65
             nt_k.links.new(tn_k.outputs["Color"], nm_k.inputs["Color"])
             nt_k.links.new(nm_k.outputs["Normal"], bs_k.inputs["Normal"])
+    attach_fresnel_rim_and_noise(mat_kurta, rim_tint=(1.0, 0.96, 0.88), rim_strength=0.16, rim_ior=1.40, noise_scale=40.0, rough_mod=0.05)
 
     mat_collar_trim = make_pbr_simple("MAT_KurtaBlueTrim", (0.14, 0.48, 0.72), 0.78, 0.92, sheen=0.22)
     mat_pants = mat_kurta  # Matching printed salwar set (exact match to 11.32.50 AM & 11.33.47 AM!)
@@ -2554,9 +2738,10 @@ def build_chair_and_real_operator():
         br_o = make_mesh_obj(f"Operator_BrowLash_{tag.upper()}", bm_br, mat=mat_brow, col_name=col, smooth=True)
         parent_to_bone(br_o, "Head")
 
-    # FULL MATTE ESPRESSO-BLACK NEPALI HAIR (Full scalp coverage down to nape + sweeping sculpted strands + low twisted bun!)
-    mat_hair = make_pbr_simple("MAT_HumanHair_Dark", (0.009, 0.007, 0.006), 0.74, 0.90, sheen=0.10, bump_str=0.26, n_scale=240.0)
-    set_input(mat_hair.node_tree.nodes["Principled BSDF"], "Specular IOR Level", 0.10)
+    # FULL MATTE ESPRESSO-BLACK NEPALI HAIR (Full scalp coverage + subtle sunlit Fresnel hair rim sheen!)
+    mat_hair = make_pbr_simple("MAT_HumanHair_Dark", (0.009, 0.007, 0.006), 0.66, 0.84, sheen=0.16, bump_str=0.26, n_scale=240.0)
+    set_input(mat_hair.node_tree.nodes["Principled BSDF"], "Specular IOR Level", 0.16)
+    attach_fresnel_rim_and_noise(mat_hair, rim_tint=(0.35, 0.28, 0.22), rim_strength=0.22, rim_ior=1.52, noise_scale=200.0, rough_mod=0.05)
     hc = (p_head + p_head2) * 0.5 + Vector((0.0, 0.006, -0.008))
 
     # 1. Fitted full dark inner scalp/nape base covering temples, behind ears, and back of head (ZERO bald nape gap!)
@@ -2877,8 +3062,11 @@ def build_hopper_feeder_operator(mat_maize):
     link_col(body, col)
     shade_smooth(body)
 
-    # Full 3-map Poly Haven PBR Textures for Standing Helper!
-    mat_skin = make_pbr_simple("MAT_FeederSkin_Nepali", (0.54, 0.35, 0.23), 0.46, 0.62, sss=0.34, bump_str=0.025, n_scale=180.0)
+    # Full 3-map Poly Haven PBR Textures + Skin SSS + Fresnel Rim for Standing Helper!
+    mat_skin = make_pbr_simple("MAT_FeederSkin_Nepali", (0.54, 0.35, 0.23), 0.44, 0.60, sss=0.42, bump_str=0.025, n_scale=180.0)
+    set_input(mat_skin.node_tree.nodes["Principled BSDF"], "Subsurface Scale", 0.012)
+    set_input(mat_skin.node_tree.nodes["Principled BSDF"], "Subsurface Radius", (1.0, 0.35, 0.20))
+    attach_fresnel_rim_and_noise(mat_skin, rim_tint=(1.0, 0.88, 0.74), rim_strength=0.18, rim_ior=1.42, noise_scale=120.0, rough_mod=0.05)
     mat_lips = make_pbr_simple("MAT_FeederLips", (0.44, 0.22, 0.19), 0.34, 0.48, sss=0.32, bump_str=0.015)
     mat_shirt = make_pbr_fabric_ph("MAT_FeederShirt_Cotton", "cotton_jersey", tint_srgb=(0.24, 0.42, 0.38), scale=2.6, rmin=0.72, rmax=0.94, nor_str=0.80, sheen=0.22)
     mat_jeans = make_pbr_fabric_ph("MAT_FeederJeans_Denim", "denim_fabric_04", tint_srgb=(0.30, 0.42, 0.58), scale=2.4, rmin=0.70, rmax=0.92, nor_str=0.85, sheen=0.16)
@@ -3231,19 +3419,26 @@ def setup_blender_guru_lighting_and_camera():
     scene.cycles.max_bounces = 8
     scene.cycles.diffuse_bounces = 4
     scene.cycles.glossy_bounces = 5
+    scene.cycles.transmission_bounces = 8
     scene.cycles.transparent_max_bounces = 12
     scene.cycles.volume_bounces = 0
-    scene.cycles.volume_step_rate = 1.5
+    scene.cycles.volume_step_rate = 1.4
     scene.cycles.volume_max_steps = 64
     scene.cycles.blur_glossy = 0.65
     scene.cycles.sample_clamp_indirect = 10.0
 
-    scene.view_settings.view_transform = 'AgX'
-    try:
-        scene.view_settings.look = 'AgX - Medium High Contrast'
-    except Exception:
-        pass
-    scene.view_settings.exposure = 0.12
+    # Enable Ambient Occlusion Render Pass for crisp Compositor crevice contact grounding!
+    bpy.context.view_layer.use_pass_ambient_occlusion = True
+
+    # Native Blender 5.3 ACES 2.0 Filmic Tone Mapping (with fallback to ACES 1.3 / Filmic)!
+    for vt_name in ('ACES 2.0', 'ACES 1.3', 'Filmic'):
+        try:
+            scene.view_settings.view_transform = vt_name
+            scene.view_settings.look = 'None'
+            break
+        except Exception:
+            pass
+    scene.view_settings.exposure = 0.16
 
     # Bright outdoor sky/HDRI seen through the real workshop window!
     world = bpy.data.worlds.new("NepaliMorningSky")
@@ -3281,62 +3476,122 @@ def setup_blender_guru_lighting_and_camera():
         ob.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
         return ob
 
-    # 1. Crisp Bright Natural Morning Sunlight pouring through the 3D outdoor trees & window!
+    # 1. Soft Directional Morning Sunlight (3.4 deg sun angle for soft natural penumbra + Cycles Shadow Caustics!)
     ld_sun = bpy.data.lights.new("LGT_MorningSun", 'SUN')
     ld_sun.energy = 5.4
-    ld_sun.angle = math.radians(1.5)
+    ld_sun.angle = math.radians(3.4)  # Soft directional sunlit shadows!
     if hasattr(ld_sun, "use_temperature"):
         ld_sun.use_temperature = True
         ld_sun.temperature = 5150
+    if hasattr(ld_sun, "cycles") and hasattr(ld_sun.cycles, "is_caustics_light"):
+        ld_sun.cycles.is_caustics_light = True
     sun_ob = bpy.data.objects.new("LGT_MorningSun", ld_sun)
     link_col(sun_ob, "Lights")
     sun_ob.rotation_euler = (math.radians(52), math.radians(14), math.radians(150))
 
-    # 1b. Motivated Volumetric Sunbeam Spot Light pouring diagonally through open window -> clean golden god rays (NO blown-out floor hotspot!)
+    # 1b. Soft Directional Volumetric Sunbeam Spot Light pouring diagonally through window (soft shadow_soft_size=0.16!)
     ld_vb = bpy.data.lights.new("LGT_Volumetric_SunBeam", 'SPOT')
-    ld_vb.energy = 2800.0
-    ld_vb.spot_size = math.radians(34.0)
-    ld_vb.spot_blend = 0.48
-    ld_vb.shadow_soft_size = 0.08
+    ld_vb.energy = 3200.0
+    ld_vb.spot_size = math.radians(36.0)
+    ld_vb.spot_blend = 0.50
+    ld_vb.shadow_soft_size = 0.16
     if hasattr(ld_vb, "use_temperature"):
         ld_vb.use_temperature = True
         ld_vb.temperature = 4850
+    if hasattr(ld_vb, "cycles") and hasattr(ld_vb.cycles, "is_caustics_light"):
+        ld_vb.cycles.is_caustics_light = True
     vb_ob = bpy.data.objects.new("LGT_Volumetric_SunBeam", ld_vb)
     link_col(vb_ob, "Lights")
     vb_ob.location = Vector((0.62, 3.45, 3.05))
     vb_ob.rotation_euler = (Vector((0.55, 0.35, 0.92)) - vb_ob.location).to_track_quat('-Z', 'Y').to_euler()
 
+    # 1c. Dedicated Grazing Fresnel Back-Rim Light skimming operators, extruder top, & golden dhungro silhouette!
+    add_area("LGT_Fresnel_RimBack", (0.84, ROOM_Y1 - 0.10, 2.20), (0.80, 0.35, 0.85), 95.0, 1.10, 0.24, kelvin=4700, spread=65)
+
+    # 1d. Animated Procedural Voronoi Water Caustics Projector Light (projects crisp shimmering caustics from sunlit glass water bowl & jug!)
+    ld_cs = bpy.data.lights.new("LGT_WaterCaustics_Projector", 'SPOT')
+    ld_cs.energy = 340.0
+    ld_cs.spot_size = math.radians(56.0)
+    ld_cs.spot_blend = 0.35
+    ld_cs.shadow_soft_size = 0.008
+    ld_cs.use_nodes = True
+    nt_cs = ld_cs.node_tree
+    em_cs = next((n for n in nt_cs.nodes if n.type == 'EMISSION'), None)
+    if em_cs:
+        geom_c = nt_cs.nodes.new("ShaderNodeNewGeometry")
+        mp_c = nt_cs.nodes.new("ShaderNodeMapping")
+        mp_c.inputs["Scale"].default_value = (14.0, 14.0, 14.0)
+        # Animate gentle water caustic shimmer over the 192-frame loop!
+        mp_c.inputs["Location"].default_value = (0.0, 0.0, 0.0)
+        mp_c.inputs["Location"].keyframe_insert("default_value", frame=1)
+        mp_c.inputs["Location"].default_value = (1.2, 0.8, 0.4)
+        mp_c.inputs["Location"].keyframe_insert("default_value", frame=TOTAL_FRAMES)
+        nt_cs.links.new(geom_c.outputs["Normal"], mp_c.inputs["Vector"])
+
+        vor_c = nt_cs.nodes.new("ShaderNodeTexVoronoi")
+        vor_c.feature = 'DISTANCE_TO_EDGE'
+        vor_c.inputs["Scale"].default_value = 2.6
+        nt_cs.links.new(mp_c.outputs["Vector"], vor_c.inputs["Vector"])
+
+        cr_c = nt_cs.nodes.new("ShaderNodeValToRGB")
+        cr_c.color_ramp.elements[0].position = 0.0
+        cr_c.color_ramp.elements[0].color = (0.82, 0.98, 1.0, 1.0)   # Crisp sunlit aqua-gold caustic filament!
+        cr_c.color_ramp.elements[1].position = 0.16
+        cr_c.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+        nt_cs.links.new(vor_c.outputs["Distance"], cr_c.inputs["Fac"])
+        nt_cs.links.new(cr_c.outputs["Color"], em_cs.inputs["Color"])
+    cs_ob = bpy.data.objects.new("LGT_WaterCaustics_Projector", ld_cs)
+    link_col(cs_ob, "Lights")
+    cs_ob.location = Vector((0.92, 0.96, 0.42))
+    cs_ob.rotation_euler = (Vector((0.96, 0.64, 0.02)) - cs_ob.location).to_track_quat('-Z', 'Y').to_euler()
+
     # 2. Bright Natural Cool-Daylight Window Portal Light (illuminates painted white walls & wood floor!)
-    add_area("LGT_WindowSky", (0.84, ROOM_Y1 - 0.06, 1.56), (0.95, 0.05, 0.55), 110.0, 1.18, 1.32, kelvin=6100, spread=90)
+    add_area("LGT_WindowSky", (0.84, ROOM_Y1 - 0.06, 1.56), (0.95, 0.05, 0.55), 110.0, 1.18, 1.32, kelvin=6100, spread=85)
     # 3. Soft Daylight Room Bounce inside 13ft x 15ft room (front wall bounce, keeps extruder metallic paint gleaming!)
     add_area("LGT_DoorDaylight", (-0.55, ROOM_Y0 + 0.35, 1.65), (0.70, 0.35, 0.85), 68.0, 1.30, 1.60, kelvin=5600, spread=95)
     # 4. Overhead Workshop LED Tube Practical Fill under 10ft Ceiling
     add_area("LGT_RoofBounce", (0.84, 0.45, ROOM_HGT_Z - 0.28), (0.84, 0.25, 0.65), 34.0, 1.20, 0.14, kelvin=4600, spread=115)
 
-    # 5. VOLUMETRIC LIGHT DOMAIN (Delicate Sunbeam Dust Volume keeping Outdoor Trees 100% Crystal-Clear!)
-    mat_vol = bpy.data.materials.new("MAT_VolumetricSunbeams")
+    # 5. VOLUMETRIC FOG DOMAIN (Height-Layered Atmospheric Workshop Fog + 3D Procedural Noise Wisps!)
+    mat_vol = bpy.data.materials.new("MAT_VolumetricFog")
     mat_vol.use_nodes = True
     nt_v = mat_vol.node_tree
     nt_v.nodes.clear()
     v_out = nt_v.nodes.new("ShaderNodeOutputMaterial")
     v_sc = nt_v.nodes.new("ShaderNodeVolumeScatter")
-    v_sc.inputs["Color"].default_value = (1.0, 0.94, 0.82, 1.0)
-    v_sc.inputs["Anisotropy"].default_value = 0.78
+    v_sc.inputs["Color"].default_value = (1.0, 0.95, 0.86, 1.0)
+    v_sc.inputs["Anisotropy"].default_value = 0.76
     tc_v = nt_v.nodes.new("ShaderNodeTexCoord")
+    # 3D multi-octave fBM fog wisps modulated with vertical height falloff!
+    sep_v = nt_v.nodes.new("ShaderNodeSeparateXYZ")
+    nt_v.links.new(tc_v.outputs["Generated"], sep_v.inputs["Vector"])
+    h_ramp = nt_v.nodes.new("ShaderNodeMapRange")
+    h_ramp.inputs["From Min"].default_value = 0.0
+    h_ramp.inputs["From Max"].default_value = 1.0
+    h_ramp.inputs["To Min"].default_value = 1.15   # Gently richer near lower/mid workshop air
+    h_ramp.inputs["To Max"].default_value = 0.65   # Lighter near ceiling
+    nt_v.links.new(sep_v.outputs["Z"], h_ramp.inputs["Value"])
+
     n_v = nt_v.nodes.new("ShaderNodeTexNoise")
-    n_v.inputs["Scale"].default_value = 1.8
-    n_v.inputs["Detail"].default_value = 3.0
+    n_v.inputs["Scale"].default_value = 2.2
+    n_v.inputs["Detail"].default_value = 5.0
+    n_v.inputs["Roughness"].default_value = 0.55
     nt_v.links.new(tc_v.outputs["Object"], n_v.inputs["Vector"])
     mr_v = nt_v.nodes.new("ShaderNodeMapRange")
-    mr_v.inputs["To Min"].default_value = 0.0042
-    mr_v.inputs["To Max"].default_value = 0.0092
+    mr_v.inputs["To Min"].default_value = 0.0052
+    mr_v.inputs["To Max"].default_value = 0.0115
     nt_v.links.new(n_v.outputs["Fac"], mr_v.inputs["Value"])
-    nt_v.links.new(mr_v.outputs["Result"], v_sc.inputs["Density"])
+
+    mul_v = nt_v.nodes.new("ShaderNodeMath")
+    mul_v.operation = 'MULTIPLY'
+    nt_v.links.new(mr_v.outputs["Result"], mul_v.inputs[0])
+    nt_v.links.new(h_ramp.outputs["Result"], mul_v.inputs[1])
+    nt_v.links.new(mul_v.outputs["Value"], v_sc.inputs["Density"])
     nt_v.links.new(v_sc.outputs["Volume"], v_out.inputs["Volume"])
 
     bm_vb = bmesh.new()
-    bmesh.ops.create_cube(bm_vb, size=1.0, matrix=Matrix.Translation((0.68, 0.18, 1.52)) @ Matrix.Diagonal((3.10, 1.80, 2.15, 1.0)))
-    vol_box = make_mesh_obj("Workshop_Volumetric_Sunbeams", bm_vb, mat=mat_vol, col_name="Lights", smooth=False)
+    bmesh.ops.create_cube(bm_vb, size=1.0, matrix=Matrix.Translation((0.68, 0.16, 1.44)) @ Matrix.Diagonal((3.25, 1.92, 2.30, 1.0)))
+    vol_box = make_mesh_obj("Workshop_Volumetric_Fog", bm_vb, mat=mat_vol, col_name="Lights", smooth=False)
     vol_box.display_type = 'WIRE'
 
     # 6. TRUE PLANAR REFLECTION PROBES (EEVEE/Viewport + Cycles Varnished Wood & Stainless Tray!)
@@ -3383,13 +3638,26 @@ def setup_blender_guru_lighting_and_camera():
     link_col(cam, "Cameras")
     scene.camera = cam
 
-    # Blender 5.3 Compositor: Emissive Bloom (Fog Glow) + 3-Way Cinematic AgX Color Grading + Subtle Vignette & Lens Dispersion!
+    # Blender 5.3 Compositor: AO Contact Pass Multiply + Emissive Bloom + ACES 2.0 3-Way Color Grading + Lens Dispersion + Vignette!
     if hasattr(scene, "compositing_node_group"):
         tree = bpy.data.node_groups.new("WorkshopPost_53", "CompositorNodeTree")
         scene.compositing_node_group = tree
         tree.interface.new_socket("Image", in_out='OUTPUT', socket_type='NodeSocketColor')
 
         rl = tree.nodes.new("CompositorNodeRLayers")
+
+        # 0. Ambient Occlusion Contact-Shadow Pass Multiply (grounds every prop, shoe, tub, and machine bolt!)
+        ao_out = rl.outputs.get("AO")
+        if ao_out is not None:
+            mx_ao = tree.nodes.new("ShaderNodeMix")
+            mx_ao.data_type = 'RGBA'
+            mx_ao.blend_type = 'MULTIPLY'
+            mx_ao.inputs["Factor"].default_value = 0.16
+            tree.links.new(rl.outputs["Image"], mx_ao.inputs["A"])
+            tree.links.new(ao_out, mx_ao.inputs["B"])
+            beauty_in = mx_ao.outputs["Result"]
+        else:
+            beauty_in = rl.outputs["Image"]
 
         # 1. Emissive Bloom (Fog Glow tuned strictly above diffuse sky/window so LEDs & metal highlights bloom crisply while outdoor trees stay vivid!)
         gl = tree.nodes.new("CompositorNodeGlare")
@@ -3400,18 +3668,18 @@ def setup_blender_guru_lighting_and_camera():
                 except Exception:
                     pass
 
-        # 2. Cinematic 3-Way Color Grading (Cool-slate shadow depth + Warm sunlit golden highlights!)
+        # 2. Cinematic 3-Way ACES Color Grading (Cool-slate shadow depth + Warm sunlit golden highlights!)
         cb = tree.nodes.new("CompositorNodeColorBalance")
         cb.inputs["Type"].default_value = "Lift/Gamma/Gain"
-        cb.inputs["Factor"].default_value = 0.85
-        cb.inputs[4].default_value = (0.976, 0.992, 1.022, 1.0)  # Lift (subtle cool shadows)
-        cb.inputs[6].default_value = (1.012, 1.002, 0.986, 1.0)  # Gamma (natural warm midtones)
-        cb.inputs[8].default_value = (1.048, 1.012, 0.952, 1.0)  # Gain (golden sunlight highlights)
+        cb.inputs["Factor"].default_value = 0.80
+        cb.inputs[4].default_value = (0.980, 0.994, 1.020, 1.0)  # Lift (subtle cool shadows)
+        cb.inputs[6].default_value = (1.012, 1.002, 0.988, 1.0)  # Gamma (natural warm midtones)
+        cb.inputs[8].default_value = (1.044, 1.012, 0.958, 1.0)  # Gain (golden sunlight highlights)
 
         # 3. Tasteful Filmic Saturation Polish
         hs = tree.nodes.new("CompositorNodeHueSat")
         hs.inputs["Hue"].default_value = 0.5
-        hs.inputs["Saturation"].default_value = 1.06
+        hs.inputs["Saturation"].default_value = 1.05
         hs.inputs["Value"].default_value = 1.01
 
         # 4. Subtle Optical Lens Dispersion
@@ -3435,7 +3703,7 @@ def setup_blender_guru_lighting_and_camera():
         mx_v.inputs["Factor"].default_value = 0.14
 
         out_n = tree.nodes.new("NodeGroupOutput")
-        tree.links.new(rl.outputs["Image"], gl.inputs["Image"])
+        tree.links.new(beauty_in, gl.inputs["Image"])
         tree.links.new(gl.outputs["Image"], cb.inputs["Image"])
         tree.links.new(cb.outputs["Image"], hs.inputs["Image"])
         tree.links.new(hs.outputs["Image"], ld.inputs["Image"])
@@ -3718,12 +3986,14 @@ def verify_scene_physics():
 
     inst_count = sum(1 for di in deps.object_instances if di.is_instance)
     planar_probes = [o.name for o in bpy.data.objects if o.type == 'LIGHT_PROBE' and o.data.type == 'PLANE']
-    has_vol = bpy.data.objects.get("Workshop_Volumetric_Sunbeams") is not None
+    has_vol = bpy.data.objects.get("Workshop_Volumetric_Fog") is not None
     has_feeder = bpy.data.objects.get("ARM_Operator_Feeder") is not None
+    has_caustics = bpy.data.objects.get("LGT_WaterCaustics_Projector") is not None and bpy.data.objects.get("Workshop_Water_Surface") is not None
+    vt_active = sc.view_settings.view_transform
     if violations:
         print("PHYSICS_AUDIT_FAIL:", violations, flush=True)
         raise RuntimeError(f"Physics violations detected: {violations}")
-    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room, live_GN_instances={inst_count}, feeder={has_feeder}, planar_probes={len(planar_probes)}, volumetric={has_vol}!", flush=True)
+    print(f"PHYSICS_AUDIT_PASS: 0 bucket penetrations, 100% horizontal pipes, exact 13x15x10 ft room, live_GN_instances={inst_count}, feeder={has_feeder}, planar_probes={len(planar_probes)}, volumetric_fog={has_vol}, water_caustics={has_caustics}, tone_mapping={vt_active}!", flush=True)
 
 
 def main():
