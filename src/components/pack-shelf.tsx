@@ -79,6 +79,7 @@ export function PackShelf({
     window.addEventListener("resize", updateButtons);
 
     const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
       const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
       const delta = horizontal ? event.deltaX : event.deltaY;
       if (!delta) return;
@@ -95,14 +96,34 @@ export function PackShelf({
     const observer = new MutationObserver(() => updateButtons());
     observer.observe(node, { childList: true, subtree: true });
 
+    const finishDrag = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      dragRef.current = null;
+      if (node.hasPointerCapture(event.pointerId)) {
+        node.releasePointerCapture(event.pointerId);
+      }
+      if (drag.moved) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 80);
+        runMomentum(drag.velocity);
+      }
+    };
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+
     return () => {
       node.removeEventListener("scroll", updateButtons);
       node.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", updateButtons);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", finishDrag);
       observer.disconnect();
       stopMomentum();
     };
-  }, [stopMomentum, updateButtons, children]);
+  }, [runMomentum, stopMomentum, updateButtons]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "touch") return;
@@ -125,6 +146,10 @@ export function PackShelf({
     const drag = dragRef.current;
     const node = scrollerRef.current;
     if (!drag || !node || drag.pointerId !== event.pointerId) return;
+    if (event.buttons === 0) {
+      dragRef.current = null;
+      return;
+    }
     const dx = event.clientX - drag.startX;
     if (!drag.moved && Math.abs(dx) > 6) {
       drag.moved = true;
@@ -137,23 +162,6 @@ export function PackShelf({
     drag.velocity = ((event.clientX - drag.lastX) / dt) * 16;
     drag.lastX = event.clientX;
     drag.lastT = now;
-  }
-
-  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    const node = scrollerRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    if (node?.hasPointerCapture(event.pointerId)) {
-      node.releasePointerCapture(event.pointerId);
-    }
-    if (drag.moved) {
-      suppressClickRef.current = true;
-      window.setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 80);
-      runMomentum(drag.velocity);
-    }
   }
 
   function scrollByCard(direction: -1 | 1) {
@@ -198,8 +206,6 @@ export function PackShelf({
         tabIndex={0}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
         onDragStart={(event) => event.preventDefault()}
         onClickCapture={(event) => {
           if (suppressClickRef.current) {
