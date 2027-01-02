@@ -32,6 +32,13 @@ export function PackShelf({
   const dragRef = useRef<DragState | null>(null);
   const momentumRef = useRef<number>(0);
   const suppressClickRef = useRef(false);
+
+  const suppressNextClick = useCallback(() => {
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 80);
+  }, []);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(true);
 
@@ -108,10 +115,7 @@ export function PackShelf({
       if (!drag || drag.pointerId !== event.pointerId) return;
       dragRef.current = null;
       if (drag.moved) {
-        suppressClickRef.current = true;
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 80);
+        suppressNextClick();
         runMomentum(drag.velocity);
       }
     };
@@ -127,7 +131,7 @@ export function PackShelf({
       observer.disconnect();
       stopMomentum();
     };
-  }, [runMomentum, stopMomentum, updateButtons]);
+  }, [runMomentum, stopMomentum, suppressNextClick, updateButtons]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "touch") return;
@@ -151,9 +155,15 @@ export function PackShelf({
     const node = scrollerRef.current;
     if (!drag || !node || drag.pointerId !== event.pointerId) return;
     if (event.buttons === 0) {
+      const moved = drag.moved;
+      const velocity = drag.velocity;
       dragRef.current = null;
       if (node.hasPointerCapture(event.pointerId)) {
         node.releasePointerCapture(event.pointerId);
+      }
+      if (moved) {
+        suppressNextClick();
+        runMomentum(velocity);
       }
       return;
     }
