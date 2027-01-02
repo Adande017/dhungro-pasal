@@ -96,13 +96,17 @@ export function PackShelf({
     const observer = new MutationObserver(() => updateButtons());
     observer.observe(node, { childList: true, subtree: true });
 
+    const releaseCapture = (pointerId: number) => {
+      if (node.hasPointerCapture(pointerId)) {
+        node.releasePointerCapture(pointerId);
+      }
+    };
+
     const finishDrag = (event: PointerEvent) => {
       const drag = dragRef.current;
+      releaseCapture(event.pointerId);
       if (!drag || drag.pointerId !== event.pointerId) return;
       dragRef.current = null;
-      if (node.hasPointerCapture(event.pointerId)) {
-        node.releasePointerCapture(event.pointerId);
-      }
       if (drag.moved) {
         suppressClickRef.current = true;
         window.setTimeout(() => {
@@ -148,6 +152,9 @@ export function PackShelf({
     if (!drag || !node || drag.pointerId !== event.pointerId) return;
     if (event.buttons === 0) {
       dragRef.current = null;
+      if (node.hasPointerCapture(event.pointerId)) {
+        node.releasePointerCapture(event.pointerId);
+      }
       return;
     }
     const dx = event.clientX - drag.startX;
