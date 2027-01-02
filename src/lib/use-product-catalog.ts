@@ -29,7 +29,7 @@ export function useProductCatalog(includeArchived = false) {
   const refresh = useCallback(async () => {
     if (!supabase) {
       setLoading(false);
-      setError(CATALOG_ERROR);
+      setError("");
       return;
     }
 

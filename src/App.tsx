@@ -1,20 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
-import { AboutPage } from "./components/about-page";
-import { AuthPage } from "./components/auth-page";
-import { CommunityPage } from "./components/community-page";
-import { DesignStudioPage } from "./components/design-studio-page";
-import { DownloadPage } from "./components/download-page";
-import { GamePage, type OrderClaimPayload } from "./components/game-page";
-import { MarketplacePage } from "./components/marketplace-page";
-import { OrderPage } from "./components/order-page";
-import { PasalAssistant } from "./components/pasal-assistant";
-import { ProductsPage } from "./components/products-page";
-import { RiderPortalPage } from "./components/rider-portal-page";
 import { ShopPage } from "./components/shop-page";
-import { VendorPortalPage } from "./components/vendor-portal-page";
-import { ARCADE_UPDATE_EVENT, readArcadeState } from "./lib/arcade";
+import type { OrderClaimPayload } from "./components/game-page";
 import type { CommercialProduct } from "./lib/marketplace";
+import { ARCADE_UPDATE_EVENT, readArcadeState } from "./lib/arcade";
 import { SHOP, type PackId } from "./lib/shop";
 import {
   APP_LINK_AUTH_CALLBACK_URL,
@@ -27,6 +16,64 @@ const InventoryPage = lazy(() =>
     default: module.InventoryPage,
   })),
 );
+const AboutPage = lazy(() =>
+  import("./components/about-page").then((module) => ({ default: module.AboutPage })),
+);
+const AuthPage = lazy(() =>
+  import("./components/auth-page").then((module) => ({ default: module.AuthPage })),
+);
+const CommunityPage = lazy(() =>
+  import("./components/community-page").then((module) => ({ default: module.CommunityPage })),
+);
+const DesignStudioPage = lazy(() =>
+  import("./components/design-studio-page").then((module) => ({
+    default: module.DesignStudioPage,
+  })),
+);
+const DownloadPage = lazy(() =>
+  import("./components/download-page").then((module) => ({ default: module.DownloadPage })),
+);
+const GamePage = lazy(() =>
+  import("./components/game-page").then((module) => ({ default: module.GamePage })),
+);
+const MarketplacePage = lazy(() =>
+  import("./components/marketplace-page").then((module) => ({
+    default: module.MarketplacePage,
+  })),
+);
+const OrderPage = lazy(() =>
+  import("./components/order-page").then((module) => ({ default: module.OrderPage })),
+);
+const PasalAssistant = lazy(() =>
+  import("./components/pasal-assistant").then((module) => ({
+    default: module.PasalAssistant,
+  })),
+);
+const ProductsPage = lazy(() =>
+  import("./components/products-page").then((module) => ({ default: module.ProductsPage })),
+);
+const RiderPortalPage = lazy(() =>
+  import("./components/rider-portal-page").then((module) => ({
+    default: module.RiderPortalPage,
+  })),
+);
+const VendorPortalPage = lazy(() =>
+  import("./components/vendor-portal-page").then((module) => ({
+    default: module.VendorPortalPage,
+  })),
+);
+
+function PageFallback() {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-bg px-6 text-sm text-muted">
+      Loading…
+    </main>
+  );
+}
+
+function LazyPage({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<PageFallback />}>{children}</Suspense>;
+}
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -461,7 +508,7 @@ export default function App() {
     );
   }
 
-  if (!authReady) {
+  if (!authReady && (showAuth || showInventory || showCommunity || recoveringPassword)) {
     return (
       <main className="grid min-h-dvh place-items-center bg-bg px-6 text-sm text-muted">
         Restoring your sign-in…
@@ -471,37 +518,43 @@ export default function App() {
 
   if (showGames) {
     return (
-      <GamePage
-        user={user}
-        onSignIn={() => navigateTo("account")}
-        onHome={() => navigateTo("shop")}
-        onShop={() => openOrder()}
-        onClaimOrder={(payload) => {
-          setSelectedPack(payload.packId);
-          setClaimedOrder(payload);
-          navigateTo("order");
-        }}
-      />
+      <LazyPage>
+        <GamePage
+          user={user}
+          onSignIn={() => navigateTo("account")}
+          onHome={() => navigateTo("shop")}
+          onShop={() => openOrder()}
+          onClaimOrder={(payload) => {
+            setSelectedPack(payload.packId);
+            setClaimedOrder(payload);
+            navigateTo("order");
+          }}
+        />
+      </LazyPage>
     );
   }
 
   const assistantOverlay = (
-    <PasalAssistant
-      onNavigate={(target) => {
-        if (target === "order") openOrder();
-        else navigateTo(target);
-      }}
-    />
+    <Suspense fallback={null}>
+      <PasalAssistant
+        onNavigate={(target) => {
+          if (target === "order") openOrder();
+          else navigateTo(target);
+        }}
+      />
+    </Suspense>
   );
 
   if (showDownload) {
     return (
       <>
-        <DownloadPage
-          onHome={() => navigateTo("shop")}
-          onOrder={() => openOrder()}
-          onGames={() => navigateTo("games")}
-        />
+        <LazyPage>
+          <DownloadPage
+            onHome={() => navigateTo("shop")}
+            onOrder={() => openOrder()}
+            onGames={() => navigateTo("games")}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );
@@ -510,11 +563,13 @@ export default function App() {
   if (showRider) {
     return (
       <>
-        <RiderPortalPage
-          user={user}
-          onHome={() => navigateTo("shop")}
-          onSignOut={user ? signOut : undefined}
-        />
+        <LazyPage>
+          <RiderPortalPage
+            user={user}
+            onHome={() => navigateTo("shop")}
+            onSignOut={user ? signOut : undefined}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );
@@ -523,13 +578,15 @@ export default function App() {
   if (showMarketplace) {
     return (
       <>
-        <MarketplacePage
-          onHome={() => navigateTo("shop")}
-          onDesignStudio={() => navigateTo("studio")}
-          onOrderDhungro={() => openOrder()}
-          onOrderCommercialProduct={openCommercialOrder}
-          onSellerPortal={() => navigateTo("sellers")}
-        />
+        <LazyPage>
+          <MarketplacePage
+            onHome={() => navigateTo("shop")}
+            onDesignStudio={() => navigateTo("studio")}
+            onOrderDhungro={() => openOrder()}
+            onOrderCommercialProduct={openCommercialOrder}
+            onSellerPortal={() => navigateTo("sellers")}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );
@@ -538,10 +595,12 @@ export default function App() {
   if (showSellerPortal) {
     return (
       <>
-        <VendorPortalPage
-          onHome={() => navigateTo("shop")}
-          onMarketplace={() => navigateTo("marketplace")}
-        />
+        <LazyPage>
+          <VendorPortalPage
+            onHome={() => navigateTo("shop")}
+            onMarketplace={() => navigateTo("marketplace")}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );
@@ -549,27 +608,31 @@ export default function App() {
 
   if (showDesignStudio) {
     return (
-      <DesignStudioPage
-        onHome={() => navigateTo("shop")}
-        onMarketplace={() => navigateTo("marketplace")}
-      />
+      <LazyPage>
+        <DesignStudioPage
+          onHome={() => navigateTo("shop")}
+          onMarketplace={() => navigateTo("marketplace")}
+        />
+      </LazyPage>
     );
   }
 
   if (showOrder) {
     return (
       <>
-        <OrderPage
-          initialPack={selectedPack}
-          claimedOrder={claimedOrder}
-          onClearClaimedOrder={() => setClaimedOrder(null)}
-          commercialProduct={commercialOrder}
-          onClearCommercialProduct={() => setCommercialOrder(null)}
-          onHome={() => navigateTo("shop")}
-          onProducts={() => navigateTo("products")}
-          onMarketplace={() => navigateTo("marketplace")}
-          onGames={() => navigateTo("games")}
-        />
+        <LazyPage>
+          <OrderPage
+            initialPack={selectedPack}
+            claimedOrder={claimedOrder}
+            onClearClaimedOrder={() => setClaimedOrder(null)}
+            commercialProduct={commercialOrder}
+            onClearCommercialProduct={() => setCommercialOrder(null)}
+            onHome={() => navigateTo("shop")}
+            onProducts={() => navigateTo("products")}
+            onMarketplace={() => navigateTo("marketplace")}
+            onGames={() => navigateTo("games")}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );
@@ -624,23 +687,27 @@ export default function App() {
 
     if (showCommunity) {
       return (
-        <CommunityPage
-          user={user}
-          onShop={() => navigateTo("shop")}
-          onSignOut={signOut}
-        />
+        <LazyPage>
+          <CommunityPage
+            user={user}
+            onShop={() => navigateTo("shop")}
+            onSignOut={signOut}
+          />
+        </LazyPage>
       );
     }
 
     if (showProducts) {
       return (
         <>
-          <ProductsPage
-            onHome={() => navigateTo("shop")}
-            onOrder={(pack) => openOrder(pack)}
-            onMarketplace={() => navigateTo("marketplace")}
-            onDesignStudio={() => navigateTo("studio")}
-          />
+          <LazyPage>
+            <ProductsPage
+              onHome={() => navigateTo("shop")}
+              onOrder={(pack) => openOrder(pack)}
+              onMarketplace={() => navigateTo("marketplace")}
+              onDesignStudio={() => navigateTo("studio")}
+            />
+          </LazyPage>
           {assistantOverlay}
         </>
       );
@@ -649,13 +716,15 @@ export default function App() {
     if (showAbout) {
       return (
         <>
-          <AboutPage
-            onHome={() => navigateTo("shop")}
-            onProducts={() => navigateTo("products")}
-            onMarketplace={() => navigateTo("marketplace")}
-            onDesignStudio={() => navigateTo("studio")}
-            onCommunity={() => navigateTo("community")}
-          />
+          <LazyPage>
+            <AboutPage
+              onHome={() => navigateTo("shop")}
+              onProducts={() => navigateTo("products")}
+              onMarketplace={() => navigateTo("marketplace")}
+              onDesignStudio={() => navigateTo("studio")}
+              onCommunity={() => navigateTo("community")}
+            />
+          </LazyPage>
           {assistantOverlay}
         </>
       );
@@ -687,41 +756,45 @@ export default function App() {
   // Signed-out visitors only see AuthPage if they explicitly opened Account/Sign-in, Staff Inventory, or Password Recovery
   if (showAuth || showInventory || recoveringPassword) {
     return (
-      <AuthPage
-        onContinue={() => {
-          if (recoveringPassword) {
-            void cancelPasswordRecovery(false);
-          } else {
+      <LazyPage>
+        <AuthPage
+          onContinue={() => {
+            if (recoveringPassword) {
+              void cancelPasswordRecovery(false);
+            } else {
+              navigateTo("shop");
+            }
+          }}
+          onCancelRecovery={() => void cancelPasswordRecovery(true)}
+          onGames={() => navigateTo("games")}
+          arcadePoints={arcadePoints}
+          onStaffLogin={() => navigateTo("inventory")}
+          onCustomerLogin={() => navigateTo("account")}
+          staffLogin={showInventory}
+          initialNotice={notice}
+          recoveringPassword={recoveringPassword}
+          onPasswordChanged={() => {
+            setRecoveringPassword(false);
+            setShowAuth(false);
+            setNotice("");
             navigateTo("shop");
-          }
-        }}
-        onCancelRecovery={() => void cancelPasswordRecovery(true)}
-        onGames={() => navigateTo("games")}
-        arcadePoints={arcadePoints}
-        onStaffLogin={() => navigateTo("inventory")}
-        onCustomerLogin={() => navigateTo("account")}
-        staffLogin={showInventory}
-        initialNotice={notice}
-        recoveringPassword={recoveringPassword}
-        onPasswordChanged={() => {
-          setRecoveringPassword(false);
-          setShowAuth(false);
-          setNotice("");
-          navigateTo("shop");
-        }}
-      />
+          }}
+        />
+      </LazyPage>
     );
   }
 
   if (showProducts) {
     return (
       <>
-        <ProductsPage
-          onHome={() => navigateTo("shop")}
-          onOrder={(pack) => openOrder(pack)}
-          onMarketplace={() => navigateTo("marketplace")}
-          onDesignStudio={() => navigateTo("studio")}
-        />
+        <LazyPage>
+          <ProductsPage
+            onHome={() => navigateTo("shop")}
+            onOrder={(pack) => openOrder(pack)}
+            onMarketplace={() => navigateTo("marketplace")}
+            onDesignStudio={() => navigateTo("studio")}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );
@@ -730,14 +803,16 @@ export default function App() {
   if (showAbout) {
     return (
       <>
-        <AboutPage
-          onHome={() => navigateTo("shop")}
-          onProducts={() => navigateTo("products")}
-          onMarketplace={() => navigateTo("marketplace")}
-          onDesignStudio={() => navigateTo("studio")}
-          onCommunity={user ? () => navigateTo("community") : undefined}
-          onAccount={user ? undefined : () => navigateTo("account")}
-        />
+        <LazyPage>
+          <AboutPage
+            onHome={() => navigateTo("shop")}
+            onProducts={() => navigateTo("products")}
+            onMarketplace={() => navigateTo("marketplace")}
+            onDesignStudio={() => navigateTo("studio")}
+            onCommunity={user ? () => navigateTo("community") : undefined}
+            onAccount={user ? undefined : () => navigateTo("account")}
+          />
+        </LazyPage>
         {assistantOverlay}
       </>
     );

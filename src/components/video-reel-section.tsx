@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Film, Pause, Play } from "lucide-react";
+import { ProductPhoto } from "@/components/product-photo";
 import { Button } from "@/components/ui/button";
 import { asset, SHOP, type PackId } from "@/lib/shop";
 
@@ -133,13 +134,13 @@ export function VideoReelSection({
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)]">
             {/* 16:9 Stage */}
             <div className="relative overflow-hidden rounded-[20px] bg-accent">
-              <img
+              <ProductPhoto
                 key={active.id}
-                src={asset(active.image)}
+                path={active.image}
                 alt={active.title}
                 width={960}
                 height={540}
-                decoding="async"
+                sizes="(max-width: 1024px) 94vw, 640px"
                 className="aspect-[16/10] w-full object-cover transition-opacity duration-300 sm:aspect-[16/9]"
               />
               <div className="apple-eased-scrim pointer-events-none absolute inset-x-0 bottom-0 px-5 pt-20 pb-5 text-white sm:px-7 sm:pb-6">

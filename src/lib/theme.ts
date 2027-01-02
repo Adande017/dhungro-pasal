@@ -82,18 +82,18 @@ export function getActivePalette(): SitePalette {
 }
 
 /**
- * Picks a random 6:3:1 Yellow / Green / Cream palette on every page load,
- * avoiding repeating the exact previous visit's theme.
+ * Restores the visitor's last 6:3:1 palette, defaulting to the cream shop theme.
+ * A shuffle control can still change it; the page no longer randomizes on every load.
  */
 export function initRandomPalette(): SitePalette {
-  let prevId: string | null = null;
+  let storedId: string | null = null;
   try {
-    prevId = window.localStorage.getItem(LAST_PALETTE_KEY);
+    storedId = window.localStorage.getItem(LAST_PALETTE_KEY);
   } catch {
-    prevId = null;
+    storedId = null;
   }
-  const chosen = pickRandomPalette(prevId);
-  return applyPalette(chosen);
+  const stored = SITE_PALETTES.find((item) => item.id === storedId);
+  return applyPalette(stored ?? SITE_PALETTES[0]);
 }
 
 export function shufflePalette(): SitePalette {

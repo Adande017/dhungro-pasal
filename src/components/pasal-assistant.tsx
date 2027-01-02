@@ -262,7 +262,7 @@ export function PasalAssistant({
           className="inline-flex h-12 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-accent-foreground shadow-[0_12px_32px_rgba(24,20,16,0.22)] ring-1 ring-white/10 transition-[transform,background-color,box-shadow] duration-180 hover:bg-accent/92"
         >
           {open ? <X className="size-4" /> : <MessageCircle className="size-4" />}
-          <span>{open ? "Close" : "Help & Booking"}</span>
+          <span className="hidden sm:inline">{open ? "Close" : "Help & Booking"}</span>
         </button>
       </div>
 
