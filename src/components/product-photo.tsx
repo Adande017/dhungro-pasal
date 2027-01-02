@@ -37,7 +37,7 @@ export function ProductPhoto({
   if (!sources.webpSrcSet) return img;
 
   return (
-    <picture>
+    <picture className="contents">
       <source type="image/webp" srcSet={sources.webpSrcSet} sizes={sizes} />
       {img}
     </picture>

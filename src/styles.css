@@ -1378,7 +1378,6 @@
 }
 .ptr-content {
   min-height: 100dvh;
-  will-change: transform;
 }
 @keyframes ptr-logo-bounce {
   0% { transform: translate3d(0, 10px, 0) scale(0.92, 1.12); }

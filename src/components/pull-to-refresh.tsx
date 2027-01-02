@@ -9,15 +9,45 @@ function resist(distance: number): number {
   return MAX_PULL * (1 - Math.exp(-raw / 110));
 }
 
-function isBlockedTarget(target: EventTarget | null): boolean {
+function pageScrollTop(): number {
+  return window.scrollY || document.documentElement.scrollTop || 0;
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
-    target.closest(".pack-shelf, input, textarea, select, [role='dialog'], .game-fs-stage"),
+    target.closest(
+      "a, button, input, textarea, select, label, summary, [role='button'], [role='link'], [contenteditable='true']",
+    ),
   );
 }
 
-function pageScrollTop(): number {
-  return window.scrollY || document.documentElement.scrollTop || 0;
+function nestedScroller(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  let node: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY;
+    const canScroll =
+      (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") &&
+      node.scrollHeight > node.clientHeight + 1;
+    if (canScroll) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function isBlockedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (
+    target.closest(
+      ".pack-shelf, input, textarea, select, [role='dialog'], [role='menu'], .game-fs-stage, .apple-dock, #pasal-assistant-panel",
+    )
+  ) {
+    return true;
+  }
+  const scroller = nestedScroller(target);
+  return Boolean(scroller && scroller.scrollTop > 0);
 }
 
 export function PullToRefresh({ children }: { children: ReactNode }) {
@@ -43,7 +73,13 @@ export function PullToRefresh({ children }: { children: ReactNode }) {
     const apply = (pull: number, spinning: boolean) => {
       pullRef.current = pull;
       const progress = Math.min(1, pull / THRESHOLD);
-      content.style.transform = pull > 0 || spinning ? `translate3d(0, ${pull}px, 0)` : "";
+      if (pull > 0 || spinning) {
+        content.style.transform = `translate3d(0, ${pull}px, 0)`;
+        content.style.willChange = "transform";
+      } else {
+        content.style.transform = "";
+        content.style.willChange = "";
+      }
       indicator.style.opacity = pull > 2 || spinning ? "1" : "0";
       const stretchY = 1 + progress * 0.55;
       const squashX = 1 - progress * 0.2;
@@ -78,17 +114,18 @@ export function PullToRefresh({ children }: { children: ReactNode }) {
       }, 520);
     };
 
-    const startGesture = (x: number, y: number, target: EventTarget | null) => {
+    const startGesture = (x: number, y: number, target: EventTarget | null, fromMouse: boolean) => {
       if (refreshingRef.current) return;
       if (pageScrollTop() > 0) return;
       if (isBlockedTarget(target)) return;
+      if (fromMouse && isInteractiveTarget(target)) return;
       trackingRef.current = true;
       pullingRef.current = false;
       startYRef.current = y;
       startXRef.current = x;
     };
 
-    const moveGesture = (x: number, y: number, event: Event) => {
+    const moveGesture = (x: number, y: number, event: Event, fromMouse: boolean) => {
       if (!trackingRef.current || refreshingRef.current) return false;
       const dy = y - startYRef.current;
       const dx = x - startXRef.current;
@@ -97,7 +134,12 @@ export function PullToRefresh({ children }: { children: ReactNode }) {
           trackingRef.current = false;
           return false;
         }
-        if (dy < 8 || pageScrollTop() > 0) return false;
+        const startPullAt = fromMouse ? 16 : 8;
+        if (dy < startPullAt || pageScrollTop() > 0) return false;
+        if (fromMouse && window.getSelection()?.toString()) {
+          trackingRef.current = false;
+          return false;
+        }
         pullingRef.current = true;
       }
       if (dy <= 0) {
@@ -123,37 +165,37 @@ export function PullToRefresh({ children }: { children: ReactNode }) {
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1) return;
       const touch = event.touches[0];
-      startGesture(touch.clientX, touch.clientY, event.target);
+      startGesture(touch.clientX, touch.clientY, event.target, false);
     };
     const onTouchMove = (event: TouchEvent) => {
       if (event.touches.length !== 1) return;
       const touch = event.touches[0];
-      moveGesture(touch.clientX, touch.clientY, event);
+      moveGesture(touch.clientX, touch.clientY, event, false);
     };
     const onTouchEnd = () => endGesture();
 
     const onMouseDown = (event: MouseEvent) => {
       if (event.button !== 0) return;
-      startGesture(event.clientX, event.clientY, event.target);
+      startGesture(event.clientX, event.clientY, event.target, true);
     };
     const onMouseMove = (event: MouseEvent) => {
       if (!trackingRef.current) return;
-      moveGesture(event.clientX, event.clientY, event);
+      moveGesture(event.clientX, event.clientY, event, true);
     };
     const onMouseUp = () => endGesture();
 
     const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
       if (refreshingRef.current || pageScrollTop() > 0) return;
       if (event.deltaY >= 0) return;
       if (isBlockedTarget(event.target)) return;
       event.preventDefault();
-      const next = resist(-event.deltaY * 0.55 + pullRef.current * 1.15);
-      apply(next, false);
+      const next = resist(-event.deltaY * 0.35 + pullRef.current);
+      apply(Math.min(THRESHOLD - 8, next), false);
       window.clearTimeout(wheelTimerRef.current);
       wheelTimerRef.current = window.setTimeout(() => {
         if (refreshingRef.current) return;
-        if (pullRef.current >= THRESHOLD) beginRefresh();
-        else snapBack(pullRef.current);
+        snapBack(pullRef.current);
       }, 90);
     };
 

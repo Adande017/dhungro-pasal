@@ -508,7 +508,7 @@ export default function App() {
     );
   }
 
-  if (!authReady && (showAuth || showInventory || showCommunity || recoveringPassword)) {
+  if (!authReady && (showAuth || showInventory || showCommunity || showGames || recoveringPassword)) {
     return (
       <main className="grid min-h-dvh place-items-center bg-bg px-6 text-sm text-muted">
         Restoring your sign-in…

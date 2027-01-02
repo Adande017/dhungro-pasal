@@ -6,7 +6,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from "react";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +40,7 @@ export function PackShelf({
     if (!node) return;
     const max = node.scrollWidth - node.clientWidth;
     setCanPrev(node.scrollLeft > 8);
-    setCanNext(node.scrollLeft < max - 8);
+    setCanNext(max > 8 && node.scrollLeft < max - 8);
   }, []);
 
   const stopMomentum = useCallback(() => {
@@ -78,12 +77,32 @@ export function PackShelf({
     updateButtons();
     node.addEventListener("scroll", updateButtons, { passive: true });
     window.addEventListener("resize", updateButtons);
+
+    const onWheel = (event: WheelEvent) => {
+      const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const delta = horizontal ? event.deltaX : event.deltaY;
+      if (!delta) return;
+      const max = node.scrollWidth - node.clientWidth;
+      const next = Math.min(max, Math.max(0, node.scrollLeft + delta));
+      if (next === node.scrollLeft) return;
+      event.preventDefault();
+      stopMomentum();
+      node.scrollLeft = next;
+      updateButtons();
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+
+    const observer = new MutationObserver(() => updateButtons());
+    observer.observe(node, { childList: true, subtree: true });
+
     return () => {
       node.removeEventListener("scroll", updateButtons);
+      node.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", updateButtons);
+      observer.disconnect();
       stopMomentum();
     };
-  }, [stopMomentum, updateButtons]);
+  }, [stopMomentum, updateButtons, children]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "touch") return;
@@ -100,7 +119,6 @@ export function PackShelf({
       velocity: 0,
       moved: false,
     };
-    node.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -108,7 +126,11 @@ export function PackShelf({
     const node = scrollerRef.current;
     if (!drag || !node || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.startX;
-    if (Math.abs(dx) > 4) drag.moved = true;
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true;
+      node.setPointerCapture(event.pointerId);
+    }
+    if (!drag.moved) return;
     node.scrollLeft = drag.startScroll - dx;
     const now = performance.now();
     const dt = Math.max(8, now - drag.lastT);
@@ -132,21 +154,6 @@ export function PackShelf({
       }, 80);
       runMomentum(drag.velocity);
     }
-  }
-
-  function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
-    const node = scrollerRef.current;
-    if (!node) return;
-    const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-    const delta = horizontal ? event.deltaX : event.deltaY;
-    if (!delta) return;
-    const max = node.scrollWidth - node.clientWidth;
-    const next = Math.min(max, Math.max(0, node.scrollLeft + delta));
-    if (next === node.scrollLeft) return;
-    event.preventDefault();
-    stopMomentum();
-    node.scrollLeft = next;
-    updateButtons();
   }
 
   function scrollByCard(direction: -1 | 1) {
@@ -193,7 +200,6 @@ export function PackShelf({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onWheel={onWheel}
         onDragStart={(event) => event.preventDefault()}
         onClickCapture={(event) => {
           if (suppressClickRef.current) {
