@@ -27,7 +27,10 @@ import {
   Users,
 } from "lucide-react";
 import { AvailabilityBadge } from "@/components/availability-badge";
+import { BrandMark } from "@/components/brand-mark";
 import { CartButton } from "@/components/commerce-overlay";
+import { PackShelf } from "@/components/pack-shelf";
+import { ProductPhoto } from "@/components/product-photo";
 import { VideoReelSection } from "@/components/video-reel-section";
 import { isMobileAppSurface, openUpdatePrompt, useAppUpdater } from "@/lib/app-updater";
 import { formatPoints } from "@/lib/arcade";
@@ -102,19 +105,6 @@ const BUYER_FAQS = [
   },
 ] as const;
 
-function BrandMark({ className }: { className?: string }) {
-  return (
-    <img
-      src={asset("brand/acharya-dhunro-pasal-logo.png")}
-      alt=""
-      width={38}
-      height={38}
-      decoding="async"
-      className={cn("media block shrink-0 rounded-full object-cover", className)}
-    />
-  );
-}
-
 export function ShopPage({
   onAccount,
   onProducts,
@@ -183,16 +173,16 @@ export function ShopPage({
 
       {/* Apple-style Translucent Floating Navigation Bar */}
       <header className="apple-chrome sticky top-0 z-40">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6">
-          <a href="#top" className="flex min-w-0 items-center gap-2.5">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+          <a href="#top" className="flex shrink-0 items-center gap-2.5">
             <BrandMark className="size-8 sm:size-9" />
-            <span className="truncate font-display text-[1.02rem] font-medium tracking-[-0.02em] sm:text-lg">
-              {SHOP.name}
+            <span className="font-display text-[1.02rem] font-medium tracking-[-0.02em] sm:text-lg">
+              <span className="sm:hidden">Dhungro Pasal</span>
+              <span className="hidden sm:inline">{SHOP.name}</span>
             </span>
           </a>
 
-          {/* Quiet, Uniform Single-Row Navigation (Desktop) */}
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
             {onProducts && (
               <button
                 type="button"
@@ -200,26 +190,6 @@ export function ShopPage({
                 className="whitespace-nowrap rounded-full px-3 py-1.5 text-[0.875rem] font-medium text-muted transition-[color,background-color] duration-150 hover:bg-surface/80 hover:text-fg"
               >
                 Packs
-              </button>
-            )}
-            {onMarketplace && (
-              <button
-                type="button"
-                onClick={onMarketplace}
-                className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
-              >
-                <Store className="size-3.5" />
-                <span>Shops</span>
-              </button>
-            )}
-            {onDesignStudio && (
-              <button
-                type="button"
-                onClick={onDesignStudio}
-                className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-bg hover:text-fg"
-              >
-                <Palette className="size-3.5" />
-                <span>Designers</span>
               </button>
             )}
             <button
@@ -243,36 +213,6 @@ export function ShopPage({
                 )}
               </button>
             )}
-              {onRider && (
-                <button
-                  type="button"
-                  onClick={onRider}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[0.875rem] font-medium text-[var(--color-primary-text)] transition-[color,background-color] duration-150 hover:bg-surface/80 hover:text-fg"
-                >
-                  <Bike className="size-3.5" />
-                  <span>Riders</span>
-                </button>
-              )}
-              {onSellerPortal && (
-                <button
-                  type="button"
-                  onClick={onSellerPortal}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[0.875rem] font-medium text-muted transition-[color,background-color] duration-150 hover:bg-surface/80 hover:text-fg"
-                >
-                  <PackagePlus className="size-3.5" />
-                  <span>Sell</span>
-                </button>
-              )}
-            {onDownload && (
-              <button
-                type="button"
-                onClick={onDownload}
-                className="whitespace-nowrap rounded-full px-3 py-1.5 text-[0.875rem] font-medium text-muted transition-[color,background-color] duration-150 hover:bg-surface/80 hover:text-fg"
-              >
-                <span className="hidden lg:inline">iOS &amp; Android</span>
-                <span className="lg:hidden">App</span>
-              </button>
-            )}
             {onAbout && (
               <button
                 type="button"
@@ -282,6 +222,14 @@ export function ShopPage({
                 About
               </button>
             )}
+            <a
+              href={SHOP.blog}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="whitespace-nowrap rounded-full px-3 py-1.5 text-[0.875rem] font-medium text-muted transition-[color,background-color] duration-150 hover:bg-surface/80 hover:text-fg"
+            >
+              Blog
+            </a>
           </nav>
 
           {/* Restrained Right Controls: 6:3:1 Palette Shuffle + Primary CTA + Slide-Over Menu */}
@@ -483,6 +431,16 @@ export function ShopPage({
                       <span>Our Story</span>
                     </button>
                   )}
+                  <a
+                    href={SHOP.blog}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-fg hover:bg-bg"
+                  >
+                    <BookOpen className="size-4 text-muted" />
+                    <span>Blog</span>
+                  </a>
                   {onCommunity && (
                     <button
                       type="button"
@@ -594,8 +552,8 @@ export function ShopPage({
         <section className="relative isolate overflow-hidden">
           {/* Soft velvety hero backdrop blended gently into the 60% canvas */}
           <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
-            <img
-              src={asset("product/basket-bright.jpg")}
+            <ProductPhoto
+              path="product/basket-bright.jpg"
               alt=""
               width={1200}
               height={720}
@@ -662,12 +620,13 @@ export function ShopPage({
             {/* Harmonized Product Photo Frame with soft studio tone */}
             <figure className="rise-in-4 mx-auto mt-8 max-w-5xl sm:mt-10">
               <div className="relative overflow-hidden rounded-[28px] border border-border/90 bg-[#f7f2df] shadow-[var(--shadow-elevated)] sm:rounded-[34px]">
-                <img
-                  src={asset("product/basket-bright.jpg")}
+                <ProductPhoto
+                  path="product/basket-bright.jpg"
                   alt="Woven basket filled with freshly puffed golden Corn Puff Pipes"
                   width={1200}
                   height={720}
-                  fetchPriority="high"
+                  priority
+                  sizes="(max-width: 1024px) 94vw, 960px"
                   className="aspect-[16/10] w-full object-cover brightness-[0.96] saturate-[0.86] contrast-[1.03] sm:aspect-[16/9]"
                 />
                 <figcaption className="apple-eased-scrim pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 px-6 pt-20 pb-6 text-[#fcf8ec] sm:px-8 sm:pb-7">
@@ -717,15 +676,17 @@ export function ShopPage({
             )}
           </div>
 
-          <div className="grid gap-6 md:grid-cols-3">
+          <PackShelf label="Corn Puff pack shelf">
             {products.map((item) => (
-              <article key={item.product_id} className="apple-card flex flex-col overflow-hidden p-3">
+              <article
+                key={item.product_id}
+                data-shelf-card
+                className="pack-shelf-card apple-card flex flex-col overflow-hidden p-3"
+              >
                 <div className="relative overflow-hidden rounded-[20px] bg-[#fffdf3]">
-                  <img
-                    src={asset(item.image)}
+                  <ProductPhoto
+                    path={item.image}
                     alt={item.image_alt}
-                    loading="lazy"
-                    decoding="async"
                     className="apple-card-media aspect-[4/3] w-full object-cover brightness-[0.97] saturate-[0.88] contrast-[1.02]"
                   />
                   <span className="absolute top-3 left-3 rounded-full bg-surface/92 px-3 py-1 text-[0.7rem] font-semibold tracking-[0.04em] text-fg backdrop-blur-md">
@@ -789,7 +750,7 @@ export function ShopPage({
                 </div>
               </article>
             ))}
-          </div>
+          </PackShelf>
         </section>
 
         {/* Marketplace & Design Studio */}
@@ -1090,7 +1051,7 @@ export function ShopPage({
       </main>
 
       {/* Quiet, Refined Apple-Style Footer */}
-      <footer className="border-t border-border/80 bg-surface text-fg">
+      <footer className="shop-footer-safe border-t border-border/80 bg-surface text-fg">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
             <BrandMark className="size-9" />
@@ -1141,6 +1102,14 @@ export function ShopPage({
                 Story
               </button>
             )}
+            <a
+              href={SHOP.blog}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-fg"
+            >
+              Blog
+            </a>
             <button type="button" className="hover:text-fg" onClick={() => setPayOpen(true)}>
               Pay QR
             </button>
@@ -1149,7 +1118,9 @@ export function ShopPage({
 
         <div className="border-t border-border/60">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-subtle sm:px-6">
-            <span>{SHOP.phoneDisplay}</span>
+            <a href={telHref} className="hover:text-fg hover:underline underline-offset-4">
+              Call {SHOP.phoneDisplay}
+            </a>
             <a href={mailHref} className="hover:text-fg hover:underline underline-offset-4">
               {SHOP.email}
             </a>

@@ -10,6 +10,7 @@ export const SHOP = {
   whatsapp: "9779845044572",
   payNetwork: "Global IME",
   payName: "Roman Acharya",
+  blog: "https://acharyapuffcorn.blogspot.com/",
 } as const;
 
 export function asset(path: string): string {

@@ -1,13 +1,16 @@
 import { ArrowLeft, ArrowUpRight, Palette, ShoppingBag, Store } from "lucide-react";
 import { useState } from "react";
 import { AvailabilityBadge } from "@/components/availability-badge";
+import { BrandMark } from "@/components/brand-mark";
 import { CartButton } from "@/components/commerce-overlay";
+import { PackShelf } from "@/components/pack-shelf";
+import { ProductPhoto } from "@/components/product-photo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatNpr } from "@/lib/marketplace";
 import { addToCart, getDhungroPackPricing } from "@/lib/multivendor-store";
-import { asset, SHOP, telHref, type PackId } from "@/lib/shop";
+import { SHOP, telHref, type PackId } from "@/lib/shop";
 import { useInventoryAvailability } from "@/lib/use-inventory-availability";
 import { useProductCatalog } from "@/lib/use-product-catalog";
 
@@ -56,13 +59,7 @@ export function ProductsPage({
             onClick={onHome}
             className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <img
-              src={asset("brand/acharya-dhunro-pasal-logo.png")}
-              alt=""
-              width={36}
-              height={36}
-              className="media size-8 shrink-0 rounded-full object-cover sm:size-9"
-            />
+            <BrandMark className="size-8 sm:size-9" />
             <span className="truncate font-display text-[1.02rem] font-medium tracking-[-0.02em] sm:text-lg">
               {SHOP.name}
             </span>
@@ -162,19 +159,46 @@ export function ProductsPage({
             )}
 
             {visiblePacks.length > 0 ? (
+              <>
+              <div className="mt-5">
+                <PackShelf label="Swipe through packs">
+                  {visiblePacks.map((item) => (
+                    <article
+                      key={`shelf-${item.product_id}`}
+                      data-shelf-card
+                      className="pack-shelf-card apple-card overflow-hidden p-3"
+                    >
+                      <ProductPhoto
+                        path={item.image}
+                        alt={item.image_alt}
+                        className="apple-card-media aspect-[4/3] w-full rounded-[18px] object-cover"
+                      />
+                      <div className="px-2 pt-3 pb-2">
+                        <p className="text-xs font-medium tracking-[0.14em] text-muted uppercase">{item.kicker}</p>
+                        <h2 className="mt-1 font-display text-xl font-medium">{item.name}</h2>
+                        <button
+                          type="button"
+                          onClick={() => onOrder(item.product_id)}
+                          className="mt-3 text-sm font-semibold text-[var(--color-primary-text)]"
+                        >
+                          Order {item.name}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </PackShelf>
+              </div>
               <div className="mt-5 grid gap-5 md:grid-cols-2">
                 {visiblePacks.map((item) => (
                   <article
                     key={item.product_id}
                     className="apple-card flex items-start gap-4 p-4 sm:gap-5 sm:p-5"
                   >
-                    <img
-                      src={asset(item.image)}
+                    <ProductPhoto
+                      path={item.image}
                       alt={item.image_alt}
                       width={112}
                       height={112}
-                      loading="lazy"
-                      decoding="async"
                       className="apple-card-media size-20 shrink-0 rounded-2xl object-cover sm:size-24"
                     />
                     <div className="min-w-0 flex-1">
@@ -245,6 +269,7 @@ export function ProductsPage({
                   </article>
                 ))}
               </div>
+              </>
             ) : (
               <div className="mt-4 rounded-3xl bg-surface/90 p-8 text-center shadow-[var(--shadow-border)]">
                 <p className="font-display text-xl font-medium">No products match that search.</p>
